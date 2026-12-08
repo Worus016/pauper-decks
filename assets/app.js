@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var DB = window.PAUPER;
+  var PD = window.PauperDados;
   var COLOR_ORDER = "WUBRGCX";
   var COLOR_HEX = { W: "#f5e6a8", U: "#2a7fc1", B: "#2b272e", R: "#d3202a", G: "#1a7a4a", C: "#9a958e", X: "#8a6fbf" };
   var COLOR_NAME = { W: "Branco", U: "Azul", B: "Preto", R: "Vermelho", G: "Verde", C: "Incolor", X: "4C+" };
@@ -13,23 +13,20 @@
   };
   var TIER_ORDER = ["1", "2", "C", "R"];
   var STYLES = [
-    { key: "aggro", label: "Aggro" },
-    { key: "tempo", label: "Aggro-Tempo" },
-    { key: "controle", label: "Control" },
-    { key: "combo", label: "Combo" },
-    { key: "midrange", label: "Midrange" }
+    { key: "aggro", label: "Aggro" }, { key: "tempo", label: "Aggro-Tempo" }, { key: "controle", label: "Control" },
+    { key: "combo", label: "Combo" }, { key: "midrange", label: "Midrange" }
   ];
+  var TAGS_PADRAO = ["Aggro", "Aggro-Tempo", "Control", "Combo", "Midrange", "Combo Grave", "Control Combo", "Aggro Combo"];
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function norm(s) { return String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim(); }
   function plural(n, um, varios) { return n + " " + (n === 1 ? um : varios); }
-  function sortColors(s) { return s.toUpperCase().split("").filter(function (c) { return COLOR_ORDER.indexOf(c) > -1; }).sort(function (a, b) { return COLOR_ORDER.indexOf(a) - COLOR_ORDER.indexOf(b); }); }
+  function sortColors(s) { return String(s || "").toUpperCase().split("").filter(function (c, i, a) { return COLOR_ORDER.indexOf(c) > -1 && a.indexOf(c) === i; }).sort(function (a, b) { return COLOR_ORDER.indexOf(a) - COLOR_ORDER.indexOf(b); }); }
   function stylesOf(tag) {
     var t = norm(tag), out = [];
-    if (t.indexOf("tempo") > -1) out.push("tempo");
-    else if (t.indexOf("aggro") > -1) out.push("aggro");
+    if (t.indexOf("tempo") > -1) out.push("tempo"); else if (t.indexOf("aggro") > -1) out.push("aggro");
     if (t.indexOf("control") > -1) out.push("controle");
     if (t.indexOf("combo") > -1) out.push("combo");
     if (t.indexOf("midrange") > -1) out.push("midrange");
@@ -41,47 +38,52 @@
     if (i < 0) return esc(text);
     return esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + term.length)) + "</mark>" + esc(text.slice(i + term.length));
   }
-  function fmtDate(iso) {
-    var p = String(iso).split("-");
-    return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso;
-  }
-  function dotHTML(c) {
-    var label = c === "C" ? "◇" : c === "X" ? "✦" : c;
-    return '<span class="dot ' + c + '" title="' + COLOR_NAME[c] + '">' + label + "</span>";
-  }
+  function fmtDate(iso) { var p = String(iso || "").slice(0, 10).split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : (iso || "—"); }
+  function hoje() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+  function dotHTML(c) { return '<span class="dot ' + c + '" title="' + COLOR_NAME[c] + '">' + (c === "C" ? "◇" : c === "X" ? "✦" : c) + "</span>"; }
   function badgeHTML(t) { return '<span class="tbadge ' + TIERS[t].cls + '">' + TIERS[t].label + "</span>"; }
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2200); }
+  function armar(btn, txt) { // confirmação em dois toques
+    if (btn.dataset.armed) return true;
+    var orig = btn.textContent; btn.dataset.armed = "1"; btn.textContent = txt || "Confirmar?";
+    setTimeout(function () { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; } }, 3000);
+    return false;
+  }
 
-  /* ---------- normaliza os dados ---------- */
-  var ARCH = DB.arquetipos.map(function (a, i) {
-    var decks = a.decks.map(function (d) {
-      return { nome: d.nome, cores: sortColors(d.cores || "C"), tier: String(d.tier).toUpperCase(), tag: d.tag, estilos: stylesOf(d.tag || ""), arq: a.nome };
+  /* ---------- dados ---------- */
+  var D = null, ARCH = [], ALL = [], BY_ID = {}, TOTAL = 0, N_ARCH = 0, COUNT = {};
+
+  function build(data) {
+    D = data;
+    ARCH = data.arquetipos.map(function (a, i) {
+      var decks = a.decks.map(function (d) {
+        var tier = TIERS[d.tier] ? d.tier : "C";
+        return { id: d.id, nome: d.nome, cores: sortColors(d.cores).length ? sortColors(d.cores) : ["C"], tier: tier, tag: d.tag, estilos: stylesOf(d.tag), arq: a.nome, arqIdx: i };
+      });
+      var freq = {};
+      decks.forEach(function (d) { d.cores.forEach(function (c) { freq[c] = (freq[c] || 0) + 1; }); });
+      var top = Object.keys(freq).sort(function (x, y) { return freq[y] - freq[x] || COLOR_ORDER.indexOf(x) - COLOR_ORDER.indexOf(y); }).slice(0, 3);
+      top.sort(function (x, y) { return COLOR_ORDER.indexOf(x) - COLOR_ORDER.indexOf(y); });
+      var stripe = top.length > 1 ? "linear-gradient(90deg," + top.map(function (c) { return COLOR_HEX[c]; }).join(",") + ")" : COLOR_HEX[top[0] || "C"];
+      var best = Math.min.apply(null, decks.map(function (d) { return TIERS[d.tier].rank; }));
+      return { nome: a.nome, idx: i, decks: decks, stripe: stripe, best: best };
     });
-    // faixa colorida: cores mais frequentes do arquétipo
-    var freq = {};
-    decks.forEach(function (d) { d.cores.forEach(function (c) { freq[c] = (freq[c] || 0) + 1; }); });
-    var top = Object.keys(freq).sort(function (x, y) { return freq[y] - freq[x] || COLOR_ORDER.indexOf(x) - COLOR_ORDER.indexOf(y); }).slice(0, 3);
-    top.sort(function (x, y) { return COLOR_ORDER.indexOf(x) - COLOR_ORDER.indexOf(y); });
-    var stripe = top.length > 1 ? "linear-gradient(90deg," + top.map(function (c) { return COLOR_HEX[c]; }).join(",") + ")" : COLOR_HEX[top[0] || "C"];
-    var best = Math.min.apply(null, decks.map(function (d) { return TIERS[d.tier].rank; }));
-    return { nome: a.nome, idx: i, decks: decks, stripe: stripe, best: best };
-  });
-  var ALL = [];
-  ARCH.forEach(function (a) { ALL = ALL.concat(a.decks); });
-  var TOTAL = ALL.length, N_ARCH = ARCH.length;
-  var COUNT = { "1": 0, "2": 0, "C": 0, "R": 0 };
-  ALL.forEach(function (d) { COUNT[d.tier]++; });
+    ALL = []; BY_ID = {};
+    ARCH.forEach(function (a) { a.decks.forEach(function (d) { ALL.push(d); BY_ID[d.id] = d; }); });
+    TOTAL = ALL.length; N_ARCH = ARCH.length;
+    COUNT = { "1": 0, "2": 0, "C": 0, "R": 0 };
+    ALL.forEach(function (d) { COUNT[d.tier]++; });
+  }
+  function listasDe(d) { return D.listas.filter(function (l) { return String(l.deck_id) === d.id || norm(l.deck) === norm(d.nome); }).sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }); }
+  function partidasDe(d) { return D.partidas.filter(function (p) { return norm(p.deck) === norm(d.nome); }); }
+  function deckPorNome(nome) { var k = norm(nome); return ALL.find(function (d) { return norm(d.nome) === k; }); }
 
-  /* ---------- estado (sincronizado com a URL) ---------- */
-  var state = { q: "", estilo: "all", tier: "all", cores: [], ordem: "size", arq: "" };
-
+  /* ---------- estado (na URL) ---------- */
+  var state = { q: "", estilo: "all", tier: "all", cores: [], ordem: "size", arq: "", deck: "" };
   function readHash() {
     var h = new URLSearchParams(location.hash.replace(/^#/, ""));
-    state.q = h.get("q") || "";
-    state.estilo = h.get("estilo") || "all";
-    state.tier = h.get("tier") || "all";
-    state.cores = sortColors(h.get("cor") || "");
-    state.ordem = h.get("ordem") || "size";
-    state.arq = h.get("arq") || "";
+    state.q = h.get("q") || ""; state.estilo = h.get("estilo") || "all"; state.tier = h.get("tier") || "all";
+    state.cores = sortColors(h.get("cor") || ""); state.ordem = h.get("ordem") || "size"; state.arq = h.get("arq") || ""; state.deck = h.get("deck") || "";
   }
   function writeHash() {
     var h = new URLSearchParams();
@@ -91,27 +93,44 @@
     if (state.cores.length) h.set("cor", state.cores.join(""));
     if (state.ordem !== "size") h.set("ordem", state.ordem);
     if (state.arq) h.set("arq", state.arq);
+    if (state.deck) h.set("deck", state.deck);
     var s = h.toString();
     history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
   }
 
-  /* ---------- seções estáticas ---------- */
+  /* ---------- admin ---------- */
+  var admin = false;
+  function setAdmin(on) {
+    admin = on;
+    document.body.classList.toggle("admin", on);
+    $("editBtn").textContent = on ? "✓ Sair da edição" : "✏️ Editar";
+    renderAdminBar();
+  }
+  function renderAdminBar() {
+    var bar = $("adminBar");
+    if (!admin) { bar.hidden = true; return; }
+    bar.hidden = false;
+    if (!D.decksNaPlanilha) {
+      bar.innerHTML = '<b>Modo edição.</b> A planilha ainda não tem os decks. Importe a lista atual (' + TOTAL + ' decks) para começar a editar pelo site. <button class="fbtn" type="button" id="importBtn">Importar decks</button>';
+    } else {
+      bar.innerHTML = '<b>Modo edição.</b> Toque em um deck para mudar tier, estilo, cores ou arquétipo. <button class="fbtn" type="button" id="newDeckBtn">+ Novo deck</button>';
+    }
+  }
+
+  /* ---------- seções ---------- */
   function renderHero() {
-    $("updated").innerHTML = "Atualizado em <strong>" + fmtDate(DB.atualizado) + "</strong>";
-    $("lead").innerHTML = "<strong>" + TOTAL + " decks</strong> em <strong>" + N_ARCH + " arquétipos</strong>, cada um com tier — <strong>1</strong>, <strong>2</strong>, <strong>Competitive</strong> ou <strong>Rogue</strong> — e estilo de jogo. Filtre por estilo, tier e cor, ou busque pelo nome do deck.";
+    $("updated").innerHTML = "Atualizado em <strong>" + fmtDate(D.atualizado) + "</strong>";
+    $("lead").innerHTML = "<strong>" + TOTAL + " decks</strong> em <strong>" + N_ARCH + " arquétipos</strong>, cada um com tier — <strong>1</strong>, <strong>2</strong>, <strong>Competitive</strong> ou <strong>Rogue</strong> — e estilo de jogo. Toque em um deck para ver as <strong>listas usadas</strong> e o desempenho registrado.";
     $("stats").innerHTML =
       '<div class="stat highlight"><b>' + TOTAL + "</b><span>decks na lista</span></div>" +
       '<div class="stat" style="cursor:default"><b>' + N_ARCH + "</b><span>arquétipos</span></div>" +
       '<button class="stat" type="button" data-tier="1"><b>' + COUNT["1"] + "</b><span>decks<br>Tier 1</span></button>" +
-      '<button class="stat" type="button" data-tier="R"><b>' + COUNT["R"] + "</b><span>decks<br>Rogue</span></button>";
-    $("stats").querySelectorAll("button[data-tier]").forEach(function (b) {
-      b.addEventListener("click", function () { setState({ tier: b.dataset.tier }); scrollToGrid(); });
-    });
+      '<div class="stat" style="cursor:default"><b>' + D.listas.length + "</b><span>listas<br>enviadas</span></div>";
   }
 
   function renderChart() {
     var sorted = ARCH.slice().sort(function (a, b) { return b.decks.length - a.decks.length || a.nome.localeCompare(b.nome, "pt-BR"); });
-    var max = sorted[0].decks.length;
+    var max = sorted.length ? sorted[0].decks.length : 1;
     $("chart").innerHTML = sorted.map(function (a) {
       var segs = TIER_ORDER.map(function (t) {
         var n = a.decks.filter(function (d) { return d.tier === t; }).length;
@@ -119,75 +138,49 @@
       }).join("");
       return '<button type="button" class="bar-row" data-arq="' + esc(a.nome) + '"><span class="bar-label">' + esc(a.nome) + '</span><span class="bar-track">' + segs + '</span><span class="bar-num">' + a.decks.length + "</span></button>";
     }).join("");
-    $("chart").querySelectorAll(".bar-row").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var arq = b.dataset.arq;
-        setState({ arq: state.arq === arq ? "" : arq, q: "" });
-        if (state.arq) scrollToGrid();
-      });
-    });
-
-    var tops = sorted.filter(function (a) { return a.decks.length === max; }).map(function (a) { return a.nome; });
+    if (!sorted.length) { $("chartNote").textContent = ""; return; }
+    var tops = sorted.filter(function (a) { return a.decks.length === max; }).map(function (a) { return esc(a.nome); });
     var singles = sorted.filter(function (a) { return a.decks.length === 1; }).length;
     var second = sorted.find(function (a) { return a.decks.length < max; });
     var note = "<strong>" + tops.join(" e ") + "</strong> " + (tops.length > 1 ? "lideram" : "lidera") + " com " + max + " decks";
     if (second) note += "; logo atrás vem " + esc(second.nome) + " (" + second.decks.length + ")";
-    note += ". No outro extremo, <strong>" + plural(singles, "arquétipo tem", "arquétipos têm") + " uma única lista</strong> — os nichos e decks-assinatura do formato. As barras mostram a mistura de tiers em cada família.";
+    note += ". No outro extremo, <strong>" + plural(singles, "arquétipo tem", "arquétipos têm") + " uma única lista</strong>. As barras mostram a mistura de tiers em cada família.";
     $("chartNote").innerHTML = note;
   }
 
   function renderTiers() {
     $("tierbar").setAttribute("aria-label", "Distribuição por tier: " + TIER_ORDER.map(function (t) { return TIERS[t].label + " " + COUNT[t]; }).join(", "));
     $("tierbar").innerHTML = TIER_ORDER.map(function (t) {
-      return '<div style="width:' + (COUNT[t] / TOTAL * 100) + "%;background:" + TIERS[t].color + '" title="' + TIERS[t].label + ": " + COUNT[t] + ' decks"></div>';
+      return '<div style="width:' + (TOTAL ? COUNT[t] / TOTAL * 100 : 0) + "%;background:" + TIERS[t].color + '" title="' + TIERS[t].label + ": " + COUNT[t] + ' decks"></div>';
     }).join("");
     $("tierLegend").innerHTML = TIER_ORDER.map(function (t) {
-      var pct = (COUNT[t] / TOTAL * 100).toFixed(1).replace(".", ",");
+      var pct = (TOTAL ? COUNT[t] / TOTAL * 100 : 0).toFixed(1).replace(".", ",");
       return '<span><span class="sq" style="background:' + TIERS[t].color + '"></span> <b>' + TIERS[t].label + "</b> — " + COUNT[t] + " (" + pct + "%)</span>";
     }).join("");
     $("tierGrid").innerHTML = TIER_ORDER.map(function (t) {
       var decks = ALL.filter(function (d) { return d.tier === t; });
-      var LIM = 14, shown = decks.slice(0, LIM);
-      var chips = shown.map(function (d) { return '<button type="button" class="chip" data-deck="' + esc(d.nome) + '">' + esc(d.nome) + "</button>"; }).join("");
+      var LIM = 14;
+      var chips = decks.slice(0, LIM).map(function (d) { return '<button type="button" class="chip" data-id="' + esc(d.id) + '">' + esc(d.nome) + "</button>"; }).join("");
       if (decks.length > LIM) chips += '<button type="button" class="more" data-tier="' + t + '">+ ' + (decks.length - LIM) + " — ver todos</button>";
       return '<article class="tier-panel"><h3><span class="sq" style="background:' + TIERS[t].color + '"></span>' + TIERS[t].label + ' <span class="n">' + plural(decks.length, "deck", "decks") + "</span></h3><p>" + TIERS[t].desc + '</p><div class="chips">' + chips + "</div></article>";
     }).join("");
-    $("tierGrid").addEventListener("click", function (e) {
-      var chip = e.target.closest(".chip"), more = e.target.closest(".more");
-      if (chip) { setState({ q: chip.dataset.deck, estilo: "all", tier: "all", cores: [], arq: "" }); scrollToGrid(); }
-      if (more) { setState({ tier: more.dataset.tier, q: "", arq: "" }); scrollToGrid(); }
-    });
   }
 
   function renderButtons() {
-    $("styleBtns").innerHTML = [{ key: "all", label: "Todos" }].concat(STYLES).map(function (s) {
-      return '<button type="button" class="fbtn" data-estilo="' + s.key + '">' + s.label + "</button>";
-    }).join("");
-    $("tierBtns").innerHTML = ["all"].concat(TIER_ORDER).map(function (t) {
-      return '<button type="button" class="fbtn" data-tier="' + t + '">' + (t === "all" ? "Todos" : TIERS[t].label) + "</button>";
-    }).join("");
-    $("colorBtns").innerHTML = "WUBRGC".split("").map(function (c) {
-      return '<button type="button" class="fbtn color" data-cor="' + c + '" aria-label="' + COLOR_NAME[c] + '" title="' + COLOR_NAME[c] + '">' + dotHTML(c) + "</button>";
-    }).join("");
-
-    $("styleBtns").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setState({ estilo: b.dataset.estilo }); });
-    $("tierBtns").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setState({ tier: b.dataset.tier }); });
-    $("colorBtns").addEventListener("click", function (e) {
-      var b = e.target.closest("button"); if (!b) return;
-      var c = b.dataset.cor, cores = state.cores.slice(), i = cores.indexOf(c);
-      if (i > -1) cores.splice(i, 1); else cores.push(c);
-      setState({ cores: sortColors(cores.join("")) });
-    });
+    $("styleBtns").innerHTML = [{ key: "all", label: "Todos" }].concat(STYLES).map(function (s) { return '<button type="button" class="fbtn" data-estilo="' + s.key + '">' + s.label + "</button>"; }).join("");
+    $("tierBtns").innerHTML = ["all"].concat(TIER_ORDER).map(function (t) { return '<button type="button" class="fbtn" data-tier="' + t + '">' + (t === "all" ? "Todos" : TIERS[t].label) + "</button>"; }).join("");
+    $("colorBtns").innerHTML = "WUBRGC".split("").map(function (c) { return '<button type="button" class="fbtn color" data-cor="' + c + '" aria-label="' + COLOR_NAME[c] + '" title="' + COLOR_NAME[c] + '">' + dotHTML(c) + "</button>"; }).join("");
   }
 
   function renderChangelog() {
-    var log = DB.changelog || [];
-    $("changelog").innerHTML = log.length ? log.map(function (l) {
-      return '<article class="log"><time datetime="' + esc(l.data) + '">' + fmtDate(l.data) + "</time><ul>" + l.itens.map(function (i) { return "<li>" + esc(i) + "</li>"; }).join("") + "</ul></article>";
+    var porData = {};
+    D.historico.forEach(function (h) { (porData[h.data] = porData[h.data] || []).push(h.texto); });
+    var datas = Object.keys(porData).sort().reverse().slice(0, 12);
+    $("changelog").innerHTML = datas.length ? datas.map(function (d) {
+      return '<article class="log"><time datetime="' + esc(d) + '">' + fmtDate(d) + "</time><ul>" + porData[d].slice().reverse().map(function (i) { return "<li>" + esc(i) + "</li>"; }).join("") + "</ul></article>";
     }).join("") : '<p class="chart-note">Sem mudanças registradas.</p>';
   }
 
-  /* ---------- cartões (dinâmico) ---------- */
   function matches(d) {
     if (state.arq && d.arq !== state.arq) return false;
     if (state.estilo !== "all" && d.estilos.indexOf(state.estilo) === -1) return false;
@@ -197,7 +190,7 @@
   }
 
   function render() {
-    var term = norm(state.q.trim());
+    var term = norm(state.q);
     var list = ARCH.slice();
     if (state.ordem === "az") list.sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
     else if (state.ordem === "tier") list.sort(function (a, b) { return a.best - b.best || b.decks.length - a.decks.length; });
@@ -206,17 +199,15 @@
     var nA = 0, nD = 0, html = "";
     list.forEach(function (a) {
       var archHit = term && norm(a.nome).indexOf(term) > -1;
-      var decks = a.decks.filter(function (d) {
-        if (!matches(d)) return false;
-        return !term || archHit || norm(d.nome).indexOf(term) > -1;
-      });
+      var decks = a.decks.filter(function (d) { return matches(d) && (!term || archHit || norm(d.nome).indexOf(term) > -1); });
       if (!decks.length) return;
-      if (state.ordem === "tier") decks.sort(function (x, y) { return TIERS[x.tier].rank - TIERS[y.tier].rank; });
+      if (state.ordem === "tier") decks = decks.slice().sort(function (x, y) { return TIERS[x.tier].rank - TIERS[y.tier].rank; });
       nA++; nD += decks.length;
       var tags = []; a.decks.forEach(function (d) { if (tags.indexOf(d.tag) === -1) tags.push(d.tag); });
       var lis = decks.map(function (d) {
         var hit = term && !archHit && norm(d.nome).indexOf(term) > -1;
-        return '<li class="deck' + (hit ? " hit" : "") + '"><span class="deck-name">' + highlight(d.nome, hit ? term : "") + "<small>" + esc(d.tag) + '</small></span><span class="deck-side">' + badgeHTML(d.tier) + '<span class="pips">' + d.cores.map(dotHTML).join("") + "</span></span></li>";
+        var nl = listasDe(d).length;
+        return '<li><button type="button" class="deck' + (hit ? " hit" : "") + '" data-id="' + esc(d.id) + '"><span class="deck-name">' + highlight(d.nome, hit ? term : "") + "<small>" + esc(d.tag) + (nl ? ' • <span class="nlist">📋 ' + plural(nl, "lista", "listas") + "</span>" : "") + '</small></span><span class="deck-side">' + badgeHTML(d.tier) + '<span class="pips">' + d.cores.map(dotHTML).join("") + "</span></span></button></li>";
       }).join("");
       var countTxt = decks.length === a.decks.length ? plural(a.decks.length, "deck", "decks") : decks.length + " de " + a.decks.length;
       html += '<article class="card"><div class="card-top" style="--stripe:' + a.stripe + '"><div class="card-meta"><span class="num">' + String(a.idx + 1).padStart(2, "0") + " / " + N_ARCH + '</span><span class="count">' + countTxt + "</span></div><h3>" + highlight(a.nome, archHit ? term : "") + '</h3><span class="tag">' + tags.map(esc).join(" • ") + '</span></div><ul class="decks">' + lis + "</ul></article>";
@@ -233,52 +224,243 @@
     document.querySelectorAll("#tierBtns button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.tier === state.tier)); });
     document.querySelectorAll("#colorBtns button").forEach(function (b) { b.setAttribute("aria-pressed", String(state.cores.indexOf(b.dataset.cor) > -1)); });
     document.querySelectorAll(".bar-row").forEach(function (b) { b.classList.toggle("on", b.dataset.arq === state.arq); });
-    var dirty = state.q || state.estilo !== "all" || state.tier !== "all" || state.cores.length || state.arq;
-    $("clear").hidden = !dirty;
+    $("clear").hidden = !(state.q || state.estilo !== "all" || state.tier !== "all" || state.cores.length || state.arq);
   }
 
-  function setState(patch) {
-    for (var k in patch) state[k] = patch[k];
-    writeHash(); syncControls(); render();
-  }
+  function renderAll() { renderHero(); renderChart(); renderTiers(); renderChangelog(); renderAdminBar(); syncControls(); render(); }
+  function setState(patch) { for (var k in patch) state[k] = patch[k]; writeHash(); syncControls(); render(); }
   function scrollToGrid() { $("explorar").scrollIntoView({ behavior: "smooth", block: "start" }); }
 
-  function toast(msg) {
-    var t = $("toast"); t.textContent = msg; t.classList.add("show");
-    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 1800);
+  function recarregar() {
+    return PD.carregar().then(function (data) { build(data); renderAll(); });
   }
 
-  /* ---------- eventos ---------- */
-  var qTimer;
-  $("q").addEventListener("input", function () {
-    clearTimeout(qTimer);
-    var v = this.value;
-    qTimer = setTimeout(function () { setState({ q: v, arq: "" }); }, 120);
-  });
-  $("sort").addEventListener("change", function () { setState({ ordem: this.value }); });
-  function clearAll() { setState({ q: "", estilo: "all", tier: "all", cores: [], arq: "" }); }
-  $("clear").addEventListener("click", clearAll);
-  document.querySelector("[data-clear]").addEventListener("click", clearAll);
-  $("share").addEventListener("click", function () {
-    var url = location.href;
-    if (navigator.share && matchMedia("(pointer:coarse)").matches) {
-      navigator.share({ title: document.title, url: url }).catch(function () {});
-    } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(url).then(function () { toast("Link copiado!"); }, function () { prompt("Copie o link:", url); });
-    } else { prompt("Copie o link:", url); }
-  });
-  window.addEventListener("hashchange", function () { readHash(); syncControls(); render(); });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); }
-  });
+  /* ---------- janela (modal) ---------- */
+  var lastFocus = null;
+  function abrirModal(html, label) {
+    lastFocus = document.activeElement;
+    $("modalBox").innerHTML = html;
+    $("modalBox").setAttribute("aria-label", label || "");
+    $("overlay").hidden = false;
+    document.body.style.overflow = "hidden";
+    var f = $("modalBox").querySelector(".mclose"); if (f) f.focus();
+  }
+  function fecharModal() {
+    if ($("overlay").hidden) return;
+    $("overlay").hidden = true;
+    document.body.style.overflow = "";
+    if (state.deck) { state.deck = ""; writeHash(); }
+    if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+  }
+
+  function formDeckHTML(d) {
+    var arqs = ARCH.map(function (a) { return a.nome; });
+    var tags = TAGS_PADRAO.slice(); ALL.forEach(function (x) { if (x.tag && tags.indexOf(x.tag) === -1) tags.push(x.tag); });
+    var cores = d ? d.cores : [];
+    var tier = d ? d.tier : "C";
+    return '<form class="mform" id="deckForm">' +
+      '<div class="field"><label for="dNome">Nome do deck</label><input id="dNome" required maxlength="50" value="' + esc(d ? d.nome : "") + '"></div>' +
+      '<div class="field"><label for="dArq">Arquétipo</label><input id="dArq" required maxlength="50" list="arqList" value="' + esc(d ? d.arq : "") + '"><datalist id="arqList">' + arqs.map(function (a) { return '<option value="' + esc(a) + '">'; }).join("") + "</datalist></div>" +
+      '<div class="field"><span class="lbl">Tier</span><div class="seg seg4" id="dTier">' + TIER_ORDER.map(function (t) { return '<button type="button" data-t="' + t + '" aria-pressed="' + (t === tier) + '">' + TIERS[t].label + "</button>"; }).join("") + "</div></div>" +
+      '<div class="field"><label for="dTag">Estilo (TAG)</label><select id="dTag">' + tags.map(function (t) { return "<option" + (d && d.tag === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><span class="lbl">Cores</span><div class="colorpick" id="dCores">' + "WUBRGCX".split("").map(function (c) { return '<button type="button" class="fbtn color" data-c="' + c + '" aria-pressed="' + (cores.indexOf(c) > -1) + '" title="' + COLOR_NAME[c] + '">' + dotHTML(c) + "</button>"; }).join("") + "</div></div>" +
+      '<div class="actions"><button class="btn" type="submit">' + (d ? "Salvar alterações" : "Criar deck") + "</button>" + (d ? '<button class="fbtn ghost danger" type="button" id="dDel">Excluir deck</button>' : "") + '<span class="hint" id="dMsg" role="status"></span></div>' +
+      "</form>";
+  }
+
+  function listaHTML(l) {
+    var podeApagar = admin || PD.chaveDe(l.id);
+    var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ");
+    return '<li class="lista"><div class="lhead"><div><b>' + esc(l.titulo || "Lista") + '</b><span class="meta">' + meta + '</span></div><div class="lact">' +
+      (l.lista ? '<button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
+      (l.link ? '<a class="del" href="' + esc(l.link) + '" target="_blank" rel="noopener">Link ↗</a>' : "") +
+      (podeApagar ? '<button type="button" class="del" data-dellista="' + esc(l.id) + '">Apagar</button>' : "") +
+      "</div></div>" + (l.lista ? "<details><summary>Ver lista (" + l.lista.split("\n").filter(function (x) { return x.trim(); }).length + " linhas)</summary><pre>" + esc(l.lista) + "</pre></details>" : "") + "</li>";
+  }
+
+  function abrirDeck(id) {
+    var d = BY_ID[id];
+    if (!d) return;
+    state.deck = d.nome; writeHash();
+    var arq = ARCH[d.arqIdx];
+    var listas = listasDe(d);
+    var parts = partidasDe(d);
+    var W = 0, L = 0, E = 0; parts.forEach(function (p) { if (p.resultado === "W") W++; else if (p.resultado === "L") L++; else E++; });
+    var stats = parts.length
+      ? '<p class="mstat"><b>' + Math.round(W / parts.length * 100) + "%</b> de vitória em " + plural(parts.length, "partida registrada", "partidas registradas") + " (" + W + "-" + L + "-" + E + '). <a href="partidas.html">Ver matchups →</a></p>'
+      : '<p class="mstat">Nenhuma partida registrada com este deck ainda. <a href="partidas.html">Registrar →</a></p>';
+    var html =
+      '<div class="mtop" style="--stripe:' + arq.stripe + '"><button type="button" class="mclose" aria-label="Fechar">✕</button>' +
+      '<span class="num">' + esc(d.arq) + "</span><h2>" + esc(d.nome) + '</h2><div class="mbadges">' + badgeHTML(d.tier) + '<span class="pips">' + d.cores.map(dotHTML).join("") + '</span><span class="tag">' + esc(d.tag) + "</span></div></div>" +
+      '<div class="mbody">' +
+      (admin ? '<section class="msec"><h3>Classificação</h3>' + (D.decksNaPlanilha ? formDeckHTML(d) : '<p class="hint">Importe os decks para a planilha (botão na barra de edição) antes de editar.</p>') + "</section>" : "") +
+      '<section class="msec">' + stats + "</section>" +
+      '<section class="msec"><h3>Listas usadas <span class="n">' + listas.length + '</span></h3><ul class="listas" id="listas">' + (listas.length ? listas.map(listaHTML).join("") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
+      '<section class="msec"><details class="addl"' + (listas.length ? "" : " open") + '><summary><h3>+ Enviar uma lista</h3></summary>' +
+      '<form class="mform" id="listaForm">' +
+      '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc(PD.nick() || "") + '" placeholder="Seu nick"></div>' +
+      '<div class="field"><label for="lTit">Título / evento</label><input id="lTit" maxlength="80" placeholder="Ex.: Liga 5-0, Challenge Top 8"></div>' +
+      '<div class="field"><label for="lData">Data</label><input id="lData" type="date" value="' + hoje() + '"></div>' +
+      '<div class="field wide"><label for="lTxt">Lista (uma carta por linha)</label><textarea id="lTxt" rows="9" maxlength="8000" placeholder="4 Spellstutter Sprite&#10;4 Counterspell&#10;…&#10;&#10;Sideboard&#10;3 Hydroblast"></textarea></div>' +
+      '<div class="field wide"><label for="lLink">Link (opcional)</label><input id="lLink" type="url" maxlength="300" placeholder="https://moxfield.com/decks/…"></div>' +
+      '<div class="actions"><button class="btn" type="submit">Enviar lista</button><span class="hint" id="lMsg" role="status"></span></div>' +
+      "</form></details></section></div>";
+    abrirModal(html, d.nome);
+    ligarDeckForm(d);
+    ligarListas(d);
+  }
+
+  function abrirNovoDeck() {
+    var html = '<div class="mtop" style="--stripe:var(--accent)"><button type="button" class="mclose" aria-label="Fechar">✕</button><span class="num">Modo edição</span><h2>Novo deck</h2></div><div class="mbody"><section class="msec">' + formDeckHTML(null) + "</section></div>";
+    abrirModal(html, "Novo deck");
+    ligarDeckForm(null);
+  }
+
+  function ligarDeckForm(d) {
+    var f = $("deckForm"); if (!f) return;
+    $("dTier").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); });
+    $("dCores").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); });
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var tierBtn = $("dTier").querySelector('[aria-pressed="true"]');
+      var cores = Array.prototype.map.call($("dCores").querySelectorAll('[aria-pressed="true"]'), function (b) { return b.dataset.c; }).join("");
+      var deck = { id: d ? d.id : "", deck: $("dNome").value.trim(), arquetipo: $("dArq").value.trim(), tier: tierBtn ? tierBtn.dataset.t : "C", tag: $("dTag").value, cores: cores || "C" };
+      if (!d && deckPorNome(deck.deck)) { $("dMsg").textContent = "Já existe um deck com esse nome."; return; }
+      var btn = f.querySelector(".btn"); btn.disabled = true; $("dMsg").textContent = "Salvando…";
+      PD.enviar({ action: "saveDeck", senha: PD.senha(), deck: deck }).then(function () {
+        toast(d ? "Deck atualizado!" : "Deck criado!");
+        fecharModal();
+        return recarregar();
+      }).catch(function (err) { $("dMsg").textContent = err.message; btn.disabled = false; });
+    });
+    var del = $("dDel");
+    if (del) del.addEventListener("click", function () {
+      if (!armar(del, "Toque de novo para excluir")) return;
+      del.disabled = true;
+      PD.enviar({ action: "deleteDeck", senha: PD.senha(), id: d.id }).then(function () {
+        toast("Deck excluído"); fecharModal(); return recarregar();
+      }).catch(function (err) { $("dMsg").textContent = err.message; del.disabled = false; });
+    });
+  }
+
+  function ligarListas(d) {
+    $("listas").addEventListener("click", function (e) {
+      var c = e.target.closest("[data-copy]"), x = e.target.closest("[data-dellista]");
+      if (c) {
+        var l = D.listas.find(function (i) { return String(i.id) === c.dataset.copy; });
+        if (l && navigator.clipboard) navigator.clipboard.writeText(l.lista).then(function () { toast("Lista copiada!"); }, function () { toast("Não consegui copiar"); });
+      }
+      if (x) {
+        if (!armar(x)) return;
+        var id = x.dataset.dellista;
+        PD.enviar({ action: "deleteLista", id: id, chave: PD.chaveDe(id), senha: admin ? PD.senha() : undefined }).then(function () {
+          PD.esquecer(id); toast("Lista apagada");
+          return recarregar().then(function () { abrirDeck(d.id); });
+        }).catch(function (err) { toast("Erro: " + err.message); });
+      }
+    });
+    $("listaForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var lista = { deck_id: d.id, deck: d.nome, jogador: $("lJog").value.trim(), titulo: $("lTit").value.trim(), data: $("lData").value || hoje(), lista: $("lTxt").value.trim(), link: $("lLink").value.trim() };
+      if (!lista.lista && !lista.link) { $("lMsg").textContent = "Cole a lista ou um link."; return; }
+      var btn = this.querySelector(".btn"); btn.disabled = true; $("lMsg").textContent = "Enviando…";
+      var chave = PD.novaChave();
+      PD.enviar({ action: "addLista", lista: lista, chave: chave }).then(function (r) {
+        if (r && r.id) PD.guardarChave(r.id, chave);
+        PD.nick(lista.jogador);
+        toast("Lista enviada!");
+        return recarregar().then(function () { abrirDeck(d.id); });
+      }).catch(function (err) { $("lMsg").textContent = err.message; btn.disabled = false; });
+    });
+  }
+
+  function abrirLogin() {
+    var html = '<div class="mtop" style="--stripe:var(--accent)"><button type="button" class="mclose" aria-label="Fechar">✕</button><span class="num">Administração</span><h2>Entrar no modo edição</h2></div>' +
+      '<div class="mbody"><section class="msec"><form class="mform" id="loginForm"><div class="field wide"><label for="aSenha">Senha de administrador</label><input id="aSenha" type="password" required autocomplete="current-password"></div>' +
+      '<div class="actions"><button class="btn" type="submit">Entrar</button><span class="hint" id="aMsg" role="status"></span></div></form>' +
+      '<p class="hint">A senha é definida na planilha (Apps Script → Propriedades do script → ADMIN_SENHA). Fica guardada só até fechar o navegador.</p></section></div>';
+    abrirModal(html, "Entrar no modo edição");
+    $("aSenha").focus();
+    $("loginForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var s = $("aSenha").value, btn = this.querySelector(".btn");
+      btn.disabled = true; $("aMsg").textContent = "Verificando…";
+      PD.enviar({ action: "checkSenha", senha: s }).then(function () {
+        PD.senha(s); setAdmin(true); fecharModal(); toast("Modo edição ativado");
+      }).catch(function (err) { $("aMsg").textContent = err.message; btn.disabled = false; });
+    });
+  }
+
+  function importar() {
+    var btn = $("importBtn"); btn.disabled = true; btn.textContent = "Importando…";
+    var decks = PD.decksDoArquivo().map(function (d) { return { arquetipo: d.arquetipo, deck: d.deck, cores: d.cores, tier: d.tier, tag: d.tag }; });
+    PD.enviar({ action: "importDecks", senha: PD.senha(), decks: decks }).then(function (r) {
+      toast(r.importados + " decks importados!"); return recarregar();
+    }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "Importar decks"; });
+  }
+
+  /* ---------- eventos (uma vez só) ---------- */
+  function bind() {
+    $("stats").addEventListener("click", function (e) { var b = e.target.closest("button[data-tier]"); if (b) { setState({ tier: b.dataset.tier }); scrollToGrid(); } });
+    $("chart").addEventListener("click", function (e) {
+      var b = e.target.closest(".bar-row"); if (!b) return;
+      setState({ arq: state.arq === b.dataset.arq ? "" : b.dataset.arq, q: "" });
+      if (state.arq) scrollToGrid();
+    });
+    $("tierGrid").addEventListener("click", function (e) {
+      var chip = e.target.closest(".chip"), more = e.target.closest(".more");
+      if (chip) abrirDeck(chip.dataset.id);
+      if (more) { setState({ tier: more.dataset.tier, q: "", arq: "" }); scrollToGrid(); }
+    });
+    $("grid").addEventListener("click", function (e) { var b = e.target.closest(".deck"); if (b) abrirDeck(b.dataset.id); });
+    $("styleBtns").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setState({ estilo: b.dataset.estilo }); });
+    $("tierBtns").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setState({ tier: b.dataset.tier }); });
+    $("colorBtns").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      var cores = state.cores.slice(), i = cores.indexOf(b.dataset.cor);
+      if (i > -1) cores.splice(i, 1); else cores.push(b.dataset.cor);
+      setState({ cores: sortColors(cores.join("")) });
+    });
+    var qTimer;
+    $("q").addEventListener("input", function () { clearTimeout(qTimer); var v = this.value; qTimer = setTimeout(function () { setState({ q: v, arq: "" }); }, 120); });
+    $("sort").addEventListener("change", function () { setState({ ordem: this.value }); });
+    function clearAll() { setState({ q: "", estilo: "all", tier: "all", cores: [], arq: "" }); }
+    $("clear").addEventListener("click", clearAll);
+    document.querySelector("[data-clear]").addEventListener("click", clearAll);
+    $("share").addEventListener("click", function () {
+      var url = location.href;
+      if (navigator.share && matchMedia("(pointer:coarse)").matches) navigator.share({ title: document.title, url: url }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast("Link copiado!"); });
+    });
+    $("editBtn").addEventListener("click", function () {
+      if (admin) { PD.senha(null); setAdmin(false); toast("Modo edição desativado"); return; }
+      if (!PD.temPlanilha) { toast("Configure a planilha para editar pelo site"); return; }
+      abrirLogin();
+    });
+    $("adminBar").addEventListener("click", function (e) {
+      if (e.target.id === "importBtn") importar();
+      if (e.target.id === "newDeckBtn") abrirNovoDeck();
+    });
+    $("overlay").addEventListener("click", function (e) { if (e.target === this || e.target.closest(".mclose")) fecharModal(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") fecharModal();
+      if (e.key === "/" && $("overlay").hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("q").focus(); }
+    });
+    window.addEventListener("hashchange", function () { readHash(); syncControls(); render(); });
+  }
 
   /* ---------- início ---------- */
   readHash();
-  renderHero();
-  renderChart();
-  renderTiers();
   renderButtons();
-  renderChangelog();
-  syncControls();
-  render();
+  bind();
+  $("lead").textContent = "Carregando…";
+  PD.carregar().catch(function (err) {
+    $("banner").innerHTML = '<div class="banner err"><b>Não consegui ler a planilha:</b> ' + esc(err.message) + ". Mostrando a lista do arquivo.</div>";
+    return { modo: "erro", decksNaPlanilha: false, atualizado: window.PAUPER.atualizado, arquetipos: window.PAUPER.arquetipos.map(function (a, i) { return { nome: a.nome, decks: a.decks.map(function (d, j) { return { id: "f" + i + "-" + j, nome: d.nome, cores: d.cores, tier: d.tier, tag: d.tag }; }) }; }), listas: [], partidas: [], historico: [] };
+  }).then(function (data) {
+    build(data);
+    if (PD.senha() && PD.temPlanilha) setAdmin(true);
+    renderAll();
+    if (state.deck) { var d = deckPorNome(state.deck); if (d) abrirDeck(d.id); }
+  });
 })();

@@ -215,3 +215,58 @@ table.matrix{border-collapse:separate;border-spacing:0;font-size:12.5px;min-widt
 .muted-box{padding:22px;text-align:center;color:var(--muted);font-size:14px}
 button.wr-row{width:100%;background:none;border:0;border-bottom:1px dashed var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:8px}
 button.wr-row:hover{background:var(--surface2)}
+
+/* ===== EDIÇÃO + JANELA DO DECK ===== */
+.hero-actions{display:inline-flex;gap:8px;align-items:center}
+.hero-actions .fbtn{min-height:32px;font-size:12px;padding:0 12px}
+body.admin #editBtn{background:var(--accent);border-color:var(--accent);color:#fff}
+.adminbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:22px}
+.adminbar .fbtn{min-height:34px}
+button.deck{width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+button.deck:focus-visible{outline-offset:-2px}
+.decks li{list-style:none}
+.nlist{color:var(--accent);font-weight:700}
+body.admin .deck-name::after{content:"✎";margin-left:6px;color:var(--muted);font-size:13px}
+
+.overlay{position:fixed;inset:0;z-index:60;background:rgba(10,10,12,.55);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s ease both}
+@media(min-width:700px){.overlay{align-items:center;padding:24px}}
+.modal{background:var(--surface);color:var(--ink);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;box-shadow:0 20px 60px rgba(0,0,0,.35);padding-bottom:env(safe-area-inset-bottom,0px);overscroll-behavior:contain}
+@media(min-width:700px){.modal{border-radius:20px;max-height:88vh}}
+.mtop{position:sticky;top:0;z-index:2;background:var(--surface);padding:20px 56px 14px 20px;border-bottom:1px solid var(--line)}
+.mtop:before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--stripe,#ddd)}
+.mtop h2{font-family:"DM Serif Display",serif;font-weight:400;font-size:28px;line-height:1.05;margin:6px 0 8px}
+.mbadges{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mclose{position:absolute;top:14px;right:12px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font-size:16px;cursor:pointer}
+.mbody{padding:4px 20px 22px}
+.msec{padding:16px 0;border-bottom:1px solid var(--line)}
+.msec:last-child{border-bottom:0}
+.msec h3{font-size:15px;margin:0 0 10px;display:inline-flex;gap:8px;align-items:center}
+.msec h3 .n{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+.mstat{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
+.mstat b{color:var(--ink);font-size:18px}
+.mstat a{color:var(--accent);font-weight:700}
+.mform{display:grid;gap:12px}
+@media(min-width:560px){.mform{grid-template-columns:1fr 1fr}.mform .actions,.mform .wide{grid-column:1/-1}}
+.mform textarea{border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);padding:10px 12px;font-family:"IBM Plex Mono",monospace;font-size:14px;line-height:1.45;width:100%;resize:vertical}
+.mform textarea:focus{border-color:var(--ink);outline:none}
+.seg.seg4{grid-template-columns:repeat(4,1fr)}
+.seg4 button{font-size:12px}
+.seg4 button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.colorpick{display:flex;gap:6px;flex-wrap:wrap}
+.danger{color:var(--accent)!important;border-color:color-mix(in srgb, var(--accent) 50%, transparent)!important}
+.listas{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.lista{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--surface2)}
+.lhead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.lhead b{display:block;font-size:14.5px}
+.lhead .meta{font-size:12px;color:var(--muted)}
+.lact{display:flex;gap:6px;flex-wrap:wrap}
+.lact a.del{text-decoration:none;display:inline-flex;align-items:center}
+.lista details{margin-top:8px}
+.lista summary,.addl summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)}
+.addl summary{list-style:none}
+.addl summary::-webkit-details-marker{display:none}
+.addl summary h3{margin:0;color:var(--accent)}
+.addl[open] summary{margin-bottom:12px}
+.lista pre{margin:8px 0 0;font-family:"IBM Plex Mono",monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:360px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.seg.seg4 button:last-child{grid-column:auto}
+@media(max-width:420px){.seg.seg4{grid-template-columns:repeat(4,1fr)}.seg4 button{font-size:11px}}

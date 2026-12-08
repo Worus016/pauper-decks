@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=202612082009">
+<link rel="stylesheet" href="assets/style.css?v=202612082015">
 </head>
 <body>
 <a class="skip" href="#explorar">Pular para os decks</a>
@@ -27,8 +27,9 @@
     </nav>
     <div class="hero-top">
       <span class="pill">Magic: The Gathering • <strong>Pauper</strong></span>
-      <span class="pill" id="updated">Atualizado —</span>
+      <span class="hero-actions"><span class="pill" id="updated">Atualizado —</span><button class="fbtn" type="button" id="editBtn">✏️ Editar</button></span>
     </div>
+    <div id="banner"></div>
     <div class="hero-grid">
       <div>
         <h1><span class="thin">Infográfico — Formato Pauper</span>Decks por <em>arquétipo</em></h1>
@@ -71,6 +72,8 @@
     </div>
     <p class="chart-note">Os tiers são <strong>por deck, não por arquétipo</strong>: uma mesma família pode ir do Tier 1 ao Rogue dependendo da versão.</p>
   </section>
+
+  <div class="banner adminbar" id="adminBar" hidden></div>
 
   <div class="controls" id="explorar">
     <div class="controls-inner">
@@ -116,9 +119,15 @@
   </footer>
 </main>
 
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true"></div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="data/decks.js?v=202612082009"></script>
-<script src="assets/app.js?v=202612082009"></script>
+<script src="assets/config.js?v=202612082015"></script>
+<script src="data/decks.js?v=202612082015"></script>
+<script src="assets/dados.js?v=202612082015"></script>
+<script src="assets/app.js?v=202612082015"></script>
 </body>
 </html>

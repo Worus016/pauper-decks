@@ -16,6 +16,19 @@ O GitHub Pages só exibe arquivos; quem **guarda** as partidas é uma planilha G
 
 A aba **Partidas** é criada sozinha na primeira gravação. Você pode corrigir ou apagar linhas direto na planilha.
 
+## Senha de administrador (para editar decks pelo site)
+No Apps Script: **Configurações do projeto** (engrenagem) → **Propriedades do script** → **Adicionar propriedade**
+- Propriedade: `ADMIN_SENHA`
+- Valor: a senha que você quiser
+
+No site, toque em **✏️ Editar**, digite a senha e, na primeira vez, clique em **Importar decks** para copiar a lista atual para a aba **Decks** da planilha. A partir daí os decks vêm da planilha e o `data/decks.js` vira só cópia de segurança.
+
+## Abas da planilha
+- **Decks** – classificação (editável pelo site no modo edição)
+- **Listas** – listas enviadas pelos jogadores
+- **Partidas** – registro de partidas
+- **Historico** – registro automático das mudanças de tier, estilo etc.
+
 ## Se mudar o script depois
 Use **Implantar → Gerenciar implantações → editar (lápis) → Versão: Nova versão**. Assim a URL continua a mesma.
 

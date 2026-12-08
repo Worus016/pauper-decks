@@ -1,9 +1,8 @@
 (function () {
   "use strict";
 
-  var API = (window.PARTIDAS_API || "").trim();
-  var LOCAL = !API;
-  var K_LOCAL = "pauper_partidas_local", K_MINE = "pauper_minhas", K_NICK = "pauper_jogador";
+  var PD = window.PauperDados;
+  var LOCAL = !PD.temPlanilha;
   var OUTRO = "__outro";
   var RES_TXT = { W: "Vitória", L: "Derrota", D: "Empate" };
 
@@ -20,33 +19,21 @@
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2200); }
 
   /* ---------- acesso aos dados ---------- */
-  var mine = store(K_MINE) || {};
   var partidas = [];
-
-  function apiList() {
-    if (LOCAL) return Promise.resolve(store(K_LOCAL) || []);
-    return fetch(API + "?action=list&t=" + Date.now()).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok) throw new Error(j.erro || "Falha ao carregar");
-      return j.partidas || [];
-    });
-  }
-  function apiPost(body) {
-    if (LOCAL) {
-      var all = store(K_LOCAL) || [];
-      if (body.action === "add") { all.push(body.partida); store(K_LOCAL, all); return Promise.resolve({ ok: true }); }
-      if (body.action === "delete") { store(K_LOCAL, all.filter(function (p) { return p.id !== body.id; })); return Promise.resolve({ ok: true }); }
-    }
-    // text/plain evita a checagem CORS (preflight) que o Apps Script não responde
-    return fetch(API, { method: "POST", body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok) throw new Error(j.erro || "Falha ao salvar");
-      return j;
-    });
-  }
+  function apiPost(body) { return PD.enviar(body); }
 
   /* ---------- formulário ---------- */
-  var DECK_GROUPS = window.PAUPER.arquetipos.map(function (a) { return { nome: a.nome, decks: a.decks.map(function (d) { return d.nome; }) }; });
-  var DECK_SET = {};
-  DECK_GROUPS.forEach(function (g) { g.decks.forEach(function (d) { DECK_SET[key(d)] = d; }); });
+  var DECK_GROUPS = [], DECK_SET = {};
+  function setDecks(arqs) {
+    DECK_GROUPS = arqs.map(function (a) { return { nome: a.nome, decks: a.decks.map(function (d) { return d.nome; }) }; });
+    DECK_SET = {};
+    DECK_GROUPS.forEach(function (g) { g.decks.forEach(function (d) { DECK_SET[key(d)] = d; }); });
+  }
+  setDecks(PD.decksDoArquivo().reduce(function (acc, d) {
+    var a = acc.find(function (x) { return x.nome === d.arquetipo; });
+    if (!a) { a = { nome: d.arquetipo, decks: [] }; acc.push(a); }
+    a.decks.push({ nome: d.deck }); return acc;
+  }, []));
 
   function deckOptions(extra) {
     var html = '<option value="" disabled selected>Escolha…</option>';
@@ -102,12 +89,12 @@
     var known = partidas.find(function (p) { return key(p.jogador) === key(jogador); });
     if (known) jogador = known.jogador;
 
-    var chave = uid() + uid();
-    var partida = { id: uid(), data: $("fData").value || hoje(), jogador: jogador, deck: deck, oponente: oponente, resultado: resultado.res, placar: resultado.placar, evento: $("fEvento").value };
+    var chave = PD.novaChave();
+    var partida = { id: PD.uid(), data: $("fData").value || hoje(), jogador: jogador, deck: deck, oponente: oponente, resultado: resultado.res, placar: resultado.placar, evento: $("fEvento").value };
     $("fEnviar").disabled = true; msg.textContent = "Salvando…";
     apiPost({ action: "add", partida: partida, chave: chave }).then(function () {
-      mine[partida.id] = chave; store(K_MINE, mine);
-      store(K_NICK, jogador); $("fJogador").value = jogador;
+      PD.guardarChave(partida.id, chave);
+      PD.nick(jogador); $("fJogador").value = jogador;
       partidas.push(partida);
       // limpa só o que muda de uma partida para outra
       $("fOponente").value = ""; $("fOponenteOutro").value = ""; $("fOponenteOutro").hidden = true;
@@ -202,7 +189,7 @@
   function renderHist() {
     var list = filtered().slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }).slice(0, 40);
     $("hist").innerHTML = list.length ? list.map(function (p) {
-      var del = mine[p.id] ? '<button class="del" type="button" data-id="' + esc(p.id) + '">Apagar</button>' : "<span></span>";
+      var del = PD.chaveDe(p.id) ? '<button class="del" type="button" data-id="' + esc(p.id) + '">Apagar</button>' : "<span></span>";
       return '<li><span class="res ' + p.resultado + '">' + esc(p.placar || RES_TXT[p.resultado]) + "</span><span><b>" + esc(p.deck) + "</b> x " + esc(p.oponente) + '<span class="meta"><br>' + esc(p.jogador) + " • " + fmtDate(p.data) + " • " + esc(p.evento || "") + "</span></span>" + del + "</li>";
     }).join("") : '<li class="muted-box" style="display:block">Nenhuma partida ainda — registre a primeira acima.</li>';
   }
@@ -249,9 +236,9 @@
     var b = e.target.closest(".del"); if (!b) return;
     var id = b.dataset.id;
     if (!confirmDelete(b)) return;
-    apiPost({ action: "delete", id: id, chave: mine[id] }).then(function () {
+    apiPost({ action: "delete", id: id, chave: PD.chaveDe(id) }).then(function () {
       partidas = partidas.filter(function (p) { return p.id !== id; });
-      delete mine[id]; store(K_MINE, mine);
+      PD.esquecer(id);
       toast("Partida apagada"); refreshAll();
     }).catch(function (err) { toast("Erro: " + err.message); });
   });
@@ -265,14 +252,15 @@
 
   /* ---------- início ---------- */
   $("fData").value = hoje();
-  var nick = store(K_NICK); if (nick) $("fJogador").value = nick;
+  var nick = PD.nick(); if (nick) $("fJogador").value = nick;
   if (LOCAL) {
     $("banner").innerHTML = '<div class="banner"><b>Modo local:</b> as partidas ficam salvas só neste navegador. Para todos os jogadores verem os mesmos dados, configure a planilha (veja <code>apps-script/LEIA-ME.md</code>).</div>';
   }
   refreshAll();
   $("kpis").innerHTML = '<div class="muted-box" style="grid-column:1/-1">Carregando partidas…</div>';
-  apiList().then(function (list) {
-    partidas = list.filter(function (p) { return p && p.jogador && p.deck && p.oponente && RES_TXT[p.resultado]; });
+  PD.carregar().then(function (data) {
+    setDecks(data.arquetipos);
+    partidas = data.partidas.filter(function (p) { return p && p.jogador && p.deck && p.oponente && RES_TXT[p.resultado]; });
     refreshAll();
   }).catch(function (err) {
     $("banner").innerHTML = '<div class="banner err"><b>Não consegui carregar as partidas:</b> ' + esc(err.message) + ". Atualize a página em instantes.</div>";

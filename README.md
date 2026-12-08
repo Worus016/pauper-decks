@@ -2,7 +2,13 @@
 
 Infográfico interativo dos decks de **Magic: The Gathering – Pauper**, organizados por arquétipo, tier e estilo.
 
-## Como atualizar a lista
+## Editar pelo site (recomendado)
+
+Com a planilha configurada, toque em **✏️ Editar** no topo da página de Decks e entre com a senha de administrador. Toque em qualquer deck para mudar tier, estilo, cores, arquétipo ou nome; use **+ Novo deck** para incluir. Cada mudança entra sozinha no *Histórico de mudanças*.
+
+Qualquer jogador pode tocar num deck e **enviar a lista usada** (texto e/ou link).
+
+## Como atualizar a lista pelo arquivo (alternativa)
 
 Todos os dados ficam em **`data/decks.js`**. Contagens, gráfico, tiers e filtros são recalculados sozinhos.
 
