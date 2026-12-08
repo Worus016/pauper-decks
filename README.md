@@ -56,3 +56,5 @@ data/decks.js     ← os dados
 apps-script/      script da planilha + instruções
 partidas.html     aba Partidas
 ```
+
+> Ao mudar CSS/JS ou `data/decks.js`, atualize o número `?v=...` nos links de `index.html` e `partidas.html` para que os navegadores baixem a versão nova (evita layout quebrado por cache).
