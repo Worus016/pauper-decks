@@ -50,44 +50,8 @@
     return false;
   }
 
-  /* ---------- leitor de listas (mtgtop8 .mwDeck, MTGO, Moxfield, texto) ---------- */
-  function parseDeck(txt) {
-    var out = { main: [], side: [], nome: "", criador: "" }, idx = { main: {}, side: {} }, sec = "main", nMain = 0;
-    String(txt || "").split(/\r?\n/).forEach(function (raw) {
-      var l = raw.trim();
-      // formato MTGO: linha em branco depois de um main completo = começa o sideboard
-      if (!l) { if (sec === "main" && nMain >= 40) sec = "side"; return; }
-      var meta = l.match(/^\/\/\s*(NAME|CREATOR)\s*:\s*(.+)$/i);
-      if (meta) { if (/name/i.test(meta[1])) out.nome = meta[2].trim(); else out.criador = meta[2].trim(); return; }
-      if (/^(\/\/|#)/.test(l)) return;
-      if (/^(sideboard|side ?board:?|sb:?)$/i.test(l)) { sec = "side"; return; }
-      if (/^(deck|main ?deck|maindeck|main):?$/i.test(l)) { sec = "main"; return; }
-      var s = sec, m = l.match(/^SB:\s*(.*)$/i);
-      if (m) { s = "side"; l = m[1]; }
-      var c = l.match(/^(\d+)\s*x?\s+(?:\[[^\]]*\]\s*)?(.+?)\s*(?:\([A-Z0-9]{2,6}\)\s*[\w-]*)?$/i);
-      if (!c) return;
-      var qtd = parseInt(c[1], 10), nome = c[2].trim();
-      if (!qtd || !nome) return;
-      var k = nome.toLowerCase();
-      if (s === "main") nMain += qtd;
-      if (idx[s][k] !== undefined) out[s][idx[s][k]][0] += qtd;
-      else { idx[s][k] = out[s].length; out[s].push([qtd, nome]); }
-    });
-    out.nMain = out.main.reduce(function (a, c) { return a + c[0]; }, 0);
-    out.nSide = out.side.reduce(function (a, c) { return a + c[0]; }, 0);
-    return out;
-  }
-  function deckTexto(p) { // formato limpo: "4 Nome" + "Sideboard"
-    var t = p.main.map(function (c) { return c[0] + " " + c[1]; }).join("\n");
-    if (p.side.length) t += "\n\nSideboard\n" + p.side.map(function (c) { return c[0] + " " + c[1]; }).join("\n");
-    return t;
-  }
-  function decklistHTML(p) {
-    function col(titulo, cards, n) {
-      return '<div class="dl-col"><h4>' + titulo + ' <span>' + n + '</span></h4><ul>' + cards.map(function (c) { return '<li><b>' + c[0] + "</b> " + esc(c[1]) + "</li>"; }).join("") + "</ul></div>";
-    }
-    return '<div class="decklist">' + col("Main", p.main, p.nMain) + (p.side.length ? col("Sideboard", p.side, p.nSide) : "") + "</div>";
-  }
+  /* ---------- listas (assets/decklist.js) ---------- */
+  var parseDeck = Decklist.parse, deckTexto = Decklist.texto, decklistHTML = Decklist.html;
 
   /* ---------- dados ---------- */
   var D = null, ARCH = [], ALL = [], BY_ID = {}, TOTAL = 0, N_ARCH = 0, COUNT = {};

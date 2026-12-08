@@ -100,8 +100,19 @@ window.PauperDados = (function () {
   function chaveDe(id) { return mine[id]; }
   function esquecer(id) { delete mine[id]; store(K.mine, mine); }
 
+  /** GET genérico no Apps Script (ex.: {action:"torneios", mes:"2026-12"}) */
+  function consultar(params) {
+    if (!API) return Promise.reject(new Error("Configure a planilha (assets/config.js) para usar esta função"));
+    var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+    return fetch(API + "?" + q).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) throw new Error(j.erro || "Falha na consulta");
+      return j;
+    });
+  }
+
   return {
     temPlanilha: !!API,
+    consultar: consultar,
     carregar: carregar,
     enviar: enviar,
     uid: uid,

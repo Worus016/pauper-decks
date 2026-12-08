@@ -278,3 +278,55 @@ body.admin .deck-name::after{content:"✎";margin-left:6px;color:var(--muted);fo
 .dl-col h4 span{font-family:"IBM Plex Mono",monospace;color:var(--accent)}
 .dl-col ul{list-style:none;margin:0;padding:0;font-size:13.5px;line-height:1.55}
 .dl-col li b{display:inline-block;min-width:18px;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+
+/* ===== LISTAS + SCRYFALL ===== */
+.decklist{display:block}
+.dl-top{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap}
+.dl-top b{color:var(--ink);font-family:"IBM Plex Mono",monospace}
+.dl-main{columns:2 180px;column-gap:18px}
+.dl-col{break-inside:avoid;margin-bottom:12px}
+.dl-col.side{border-top:1px dashed var(--line2);padding-top:10px;margin-top:4px}
+.dl-col li{display:flex;align-items:center;gap:6px}
+.cardn{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted color-mix(in srgb, var(--muted) 60%, transparent);text-underline-offset:3px;min-width:0}
+.cardn:hover{color:var(--accent)}
+.mcost{display:inline-flex;gap:1px;margin-left:auto;flex:0 0 auto}
+.mcost img{width:14px;height:14px}
+.cardpop{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px}
+.cardpop[hidden]{display:none}
+.cardpop-in{display:grid;gap:10px;justify-items:center}
+.cardpop img{width:min(320px,80vw);border-radius:4.75%/3.5%;box-shadow:0 20px 50px rgba(0,0,0,.5);background:#222;aspect-ratio:488/680}
+.cardpop a{color:#fff;font-weight:700;font-size:14px}
+
+/* ===== RESULTADOS ===== */
+.monthin,.evbusca{min-height:40px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;padding:0 14px}
+.evbusca{flex:1;min-width:0;font-size:16px}
+.evlist,.evdecks{list-style:none;margin:0;padding:0}
+.evlist{display:grid;gap:6px;max-height:420px;overflow:auto}
+@media(min-width:760px){.evlist{grid-template-columns:1fr 1fr}}
+.evitem{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:12px;padding:10px 12px;font:inherit;text-align:left;cursor:pointer}
+.evitem:hover{border-color:var(--line2)}
+.evitem.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.evname{font-weight:700;font-size:14px}
+.evdate{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+.evtag{font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:700;border-radius:999px;padding:4px 8px;background:var(--chip);color:var(--muted)}
+.evtag.challenge{background:var(--accent);color:#fff}
+.evtag.league{border:1px solid var(--line2)}
+.mh{margin:0 0 8px;font-size:15px}
+.evdeck{border-bottom:1px dashed var(--line);padding:10px 2px}
+.evdeck:last-child{border-bottom:0}
+.evrow{display:grid;grid-template-columns:46px 1fr auto;gap:10px;align-items:center}
+.pos{font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:13px;color:var(--accent)}
+.who b{font-size:14.5px}
+.vd{margin-left:6px;font-family:"IBM Plex Mono",monospace;color:var(--muted)}
+.sug{font-size:12px;font-weight:800;border-radius:999px;padding:5px 10px;background:var(--chip);border:1px solid var(--line);white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+.sug small{font-family:"IBM Plex Mono",monospace;color:var(--muted);font-weight:600}
+.sug.ok{background:color-mix(in srgb, var(--g) 15%, var(--surface));border-color:color-mix(in srgb, var(--g) 40%, transparent);color:var(--g)}
+.sug.none{color:var(--muted);font-weight:600;border-style:dashed;background:none}
+.evdeck details{margin:6px 0 0 56px}
+@media(max-width:560px){.evdeck details{margin-left:0}}
+.evdeck summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)}
+.savebox{margin-top:10px;display:grid;gap:6px}
+.saverow{display:flex;gap:8px}
+.saverow select{flex:1;min-width:0;min-height:40px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;padding:0 10px}
+.btn.sm{min-height:40px;font-size:14px;padding:0 16px}
+.lbl{font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:800;color:var(--muted)}

@@ -89,8 +89,11 @@ function deckLimpo_(d) {
 /* ---------------- GET ---------------- */
 function doGet(e) {
   try {
-    var acao = (e && e.parameter && e.parameter.action) || 'all';
+    var prm = (e && e.parameter) || {};
+    var acao = prm.action || 'all';
     if (acao === 'list') return json_({ ok: true, partidas: ler_('Partidas').map(publico_) });
+    if (acao === 'torneios') return json_({ ok: true, torneios: torneios_(prm.mes) });
+    if (acao === 'torneio') return json_({ ok: true, torneio: torneio_(prm.url) });
     var hist = ler_('Historico');
     return json_({
       ok: true,
@@ -238,4 +241,122 @@ function apagaComChave_(nome, b) {
     if (!b.chave || String(sh.getRange(r, iChave).getValue()) !== String(b.chave)) throw new Error('Sem permissão para apagar');
   }
   sh.deleteRow(r);
+}
+
+/* =====================================================================
+ * RESULTADOS DO MTGO (mtgo.com/decklists)
+ * O site não pode ler o mtgo.com direto do navegador; o script busca
+ * e devolve só o necessário. Respostas ficam em cache por algumas horas.
+ * ===================================================================== */
+var MTGO = 'https://www.mtgo.com';
+
+function nomeEvento_(slug) {
+  return slug.split('-').map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ');
+}
+
+/** Lista os eventos de Pauper de um mês ('AAAA-MM'). */
+function torneios_(mes) {
+  if (!/^\d{4}-\d{2}$/.test(String(mes || ''))) mes = Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  var cache = CacheService.getScriptCache(), ck = 'idx_' + mes;
+  var c = cache.get(ck);
+  if (c) return JSON.parse(c);
+  var p = mes.split('-');
+  var resp = UrlFetchApp.fetch(MTGO + '/decklists/' + p[0] + '/' + p[1], { muteHttpExceptions: true, followRedirects: true });
+  if (resp.getResponseCode() !== 200) throw new Error('mtgo.com respondeu ' + resp.getResponseCode());
+  var html = resp.getContentText();
+  var re = /\/decklist\/(pauper-[a-z0-9-]*?)-(\d{4})-(\d{2})-(\d{2})(\d+)/g, m, vistos = {}, out = [];
+  while ((m = re.exec(html))) {
+    var path = m[0];
+    if (vistos[path]) continue;
+    vistos[path] = 1;
+    out.push({ url: path, nome: nomeEvento_(m[1]), data: m[2] + '-' + m[3] + '-' + m[4], tipo: /challenge/.test(m[1]) ? 'challenge' : /league/.test(m[1]) ? 'league' : 'outro' });
+  }
+  out.sort(function (a, b) { return b.data.localeCompare(a.data) || a.nome.localeCompare(b.nome); });
+  // mês atual: cache curto (novos eventos entram durante o dia)
+  var atual = mes === Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  cache.put(ck, JSON.stringify(out), atual ? 1800 : 21600);
+  return out;
+}
+
+/** Lê um evento: jogadores, colocação e listas. */
+function torneio_(url) {
+  url = String(url || '');
+  if (!/^\/decklist\/pauper-[a-z0-9-]+$/.test(url)) throw new Error('Endereço de evento inválido');
+  var cache = CacheService.getScriptCache(), ck = 'ev_' + url.slice(-60);
+  var c = cache.get(ck);
+  if (c) return JSON.parse(c);
+
+  var resp = UrlFetchApp.fetch(MTGO + url, { muteHttpExceptions: true, followRedirects: true });
+  if (resp.getResponseCode() !== 200) throw new Error('mtgo.com respondeu ' + resp.getResponseCode());
+  var data = extraiJSON_(resp.getContentText(), 'window.MTGO.decklists.data');
+  if (!data) throw new Error('Não encontrei as listas nesta página do MTGO (o site pode ter mudado)');
+
+  var rank = {};
+  (data.standings || []).forEach(function (s) { rank[String(s.login_name || '').toLowerCase()] = { pos: Number(s.rank) || 0, pontos: s.score }; });
+  var placar = {};
+  (data.winloss || []).forEach(function (w) { placar[String(w.loginid)] = w; });
+
+  function cartas(lista) {
+    var m = {}, ord = [];
+    (lista || []).forEach(function (c) {
+      var nome = (c.card_attributes && c.card_attributes.card_name) || c.card_name || '';
+      var q = Number(c.qty) || 0;
+      if (!nome || !q) return;
+      if (!(nome in m)) { m[nome] = 0; ord.push(nome); }
+      m[nome] += q;
+    });
+    return ord.map(function (n) { return [m[n], n]; });
+  }
+
+  var decks = (data.decklists || []).map(function (d) {
+    var jog = d.player || d.login_name || '';
+    var r = rank[jog.toLowerCase()] || {};
+    var w = d.wins ? { v: Number(d.wins.wins) || 0, d: Number(d.wins.losses) || 0 } : (placar[String(d.loginid)] ? { v: Number(placar[String(d.loginid)].wins) || 0, d: Number(placar[String(d.loginid)].losses) || 0 } : null);
+    return { jogador: jog, pos: r.pos || 0, vd: w, main: cartas(d.main_deck), side: cartas(d.sideboard_deck) };
+  });
+  decks.sort(function (a, b) { return (a.pos || 999) - (b.pos || 999) || a.jogador.localeCompare(b.jogador); });
+
+  var m2 = url.match(/\/decklist\/(pauper-[a-z0-9-]*?)-(\d{4})-(\d{2})-(\d{2})\d+$/);
+  var out = {
+    url: url,
+    nome: data.description || (m2 ? nomeEvento_(m2[1]) : 'Evento'),
+    data: m2 ? m2[2] + '-' + m2[3] + '-' + m2[4] : '',
+    tipo: /challenge/.test(url) ? 'challenge' : /league/.test(url) ? 'league' : 'outro',
+    decks: decks
+  };
+  var txt = JSON.stringify(out);
+  if (txt.length < 95000) cache.put(ck, txt, 21600);
+  return out;
+}
+
+/** Acha "marcador = {...}" no HTML e devolve o objeto (contando chaves, respeitando strings). */
+function extraiJSON_(html, marcador) {
+  var i = html.indexOf(marcador);
+  if (i < 0) return null;
+  var ini = html.indexOf('{', i);
+  if (ini < 0) return null;
+  var nivel = 0, emStr = false, esc = false;
+  for (var j = ini; j < html.length; j++) {
+    var ch = html.charAt(j);
+    if (emStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') emStr = false;
+      continue;
+    }
+    if (ch === '"') emStr = true;
+    else if (ch === '{') nivel++;
+    else if (ch === '}') { nivel--; if (nivel === 0) return JSON.parse(html.slice(ini, j + 1)); }
+  }
+  return null;
+}
+
+/** Rode uma vez pelo editor para testar a leitura do MTGO (veja o log). */
+function testarMTGO() {
+  var lista = torneios_();
+  Logger.log(lista.length + ' eventos: ' + JSON.stringify(lista.slice(0, 3)));
+  if (lista.length) {
+    var ev = torneio_(lista[0].url);
+    Logger.log(ev.nome + ' — ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 300));
+  }
 }

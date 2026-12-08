@@ -50,6 +50,14 @@ O endereço fica `https://<seu-usuario>.github.io/<nome-do-repositorio>/`.
 
 As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.md`](apps-script/LEIA-ME.md). Sem configurar, a aba funciona em **modo local** (dados só no navegador).
 
+## Aba Resultados
+
+`torneios.html` — ligas e Challenges de Pauper publicados no **mtgo.com/decklists** (lidos pela planilha). Para cada lista: colocação, jogador, lista completa, **sugestão de arquétipo** (comparação com as listas já salvas) e botão para **salvar no deck**. Mostra também o metagame do evento.
+
+## Cartas (Scryfall)
+
+Todas as listas usam a API do **Scryfall**: cartas agrupadas por tipo (Criaturas, Mágicas, Terrenos…), custo de mana e imagem da carta ao tocar no nome.
+
 ## Estrutura
 
 ```
@@ -61,6 +69,8 @@ assets/config.js  ← URL da planilha (Apps Script)
 data/decks.js     ← os dados
 apps-script/      script da planilha + instruções
 partidas.html     aba Partidas
+torneios.html     aba Resultados (MTGO)
+assets/decklist.js leitura de listas + Scryfall
 ```
 
 > Ao mudar CSS/JS ou `data/decks.js`, atualize o número `?v=...` nos links de `index.html` e `partidas.html` para que os navegadores baixem a versão nova (evita layout quebrado por cache).

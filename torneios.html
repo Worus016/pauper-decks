@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Resultados MTGO — Decks Pauper</title>
+<meta name="description" content="Ligas e Challenges de Pauper do MTGO: listas, colocações e metagame, com sugestão de arquétipo.">
+<meta name="theme-color" content="#c1121f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23c1121f'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='white' font-family='Georgia' font-weight='bold'%3EP%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=202612082031">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <nav class="tabs" aria-label="Seções do site">
+      <a href="./">Decks</a>
+      <a href="partidas.html">Partidas</a>
+      <a href="torneios.html" aria-current="page">Resultados</a>
+    </nav>
+    <div class="hero-grid" style="padding-bottom:18px">
+      <div>
+        <h1><span class="thin">Resultados do MTGO</span>Ligas &amp; <em>Challenges</em></h1>
+        <p class="lead">Listas publicadas pelo <strong>mtgo.com</strong> nos eventos de Pauper. O site sugere o arquétipo de cada lista comparando com as listas já salvas — e você pode <strong>salvar qualquer uma no deck certo</strong> com um toque.</p>
+      </div>
+    </div>
+    <div id="banner"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="section" aria-labelledby="ev-title">
+    <div class="sec-head"><h2 id="ev-title">Eventos</h2><p id="evSub"></p></div>
+    <div class="chart" style="display:grid;gap:12px">
+      <div class="frow" style="flex-wrap:wrap">
+        <label class="flabel" for="mes">Mês</label>
+        <input type="month" id="mes" class="monthin">
+        <div class="scroller" id="tipoBtns">
+          <button type="button" class="fbtn" data-tipo="all" aria-pressed="true">Todos</button>
+          <button type="button" class="fbtn" data-tipo="challenge" aria-pressed="false">Challenges</button>
+          <button type="button" class="fbtn" data-tipo="league" aria-pressed="false">Ligas</button>
+        </div>
+      </div>
+      <ul class="evlist" id="evList"><li class="muted-box">Carregando…</li></ul>
+    </div>
+  </section>
+
+  <section class="section" id="evSec" hidden aria-labelledby="evNome">
+    <div class="sec-head"><h2 id="evNome"></h2><p id="evInfo"></p></div>
+    <div class="chart" id="metaBox"></div>
+    <div class="chart" style="margin-top:14px">
+      <div class="frow" style="margin-bottom:8px;flex-wrap:wrap">
+        <input id="evBusca" type="search" class="evbusca" placeholder="Filtrar por jogador, carta ou arquétipo…" aria-label="Filtrar listas">
+      </div>
+      <ul class="evdecks" id="evDecks"></ul>
+    </div>
+  </section>
+
+  <footer>
+    <strong>Fontes:</strong> listas do <a href="https://www.mtgo.com/decklists" target="_blank" rel="noopener">mtgo.com/decklists</a> (lidas pela planilha, com cache de algumas horas) e dados de cartas do <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>. A sugestão de arquétipo é uma comparação automática com as listas salvas no site — confira antes de salvar.
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/config.js?v=202612082031"></script>
+<script src="data/decks.js?v=202612082031"></script>
+<script src="assets/dados.js?v=202612082031"></script>
+<script src="assets/decklist.js?v=202612082031"></script>
+<script src="assets/torneios.js?v=202612082031"></script>
+</body>
+</html>
