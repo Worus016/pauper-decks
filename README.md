@@ -33,11 +33,26 @@ O endereço fica `https://<seu-usuario>.github.io/<nome-do-repositorio>/`.
 - **Copiar link** guarda os filtros na URL (ex.: `#tier=1&cor=UB`), para compartilhar uma visão específica
 - Tema claro/escuro automático e layout para celular
 
+## Aba Partidas
+
+`partidas.html` — cada jogador registra o deck que jogou, o deck do oponente e o resultado (2-0, 2-1, 1-2, 0-2 ou empate). A página mostra:
+
+- % de vitória e V-D-E por jogador
+- desempenho por deck jogado e contra cada deck oponente
+- matriz deck x deck (linhas = seu deck, colunas = oponente)
+- últimas partidas (quem registrou pode apagar pelo mesmo aparelho)
+
+As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.md`](apps-script/LEIA-ME.md). Sem configurar, a aba funciona em **modo local** (dados só no navegador).
+
 ## Estrutura
 
 ```
 index.html        página
 assets/style.css  visual
 assets/app.js     lógica (não precisa mexer para atualizar decks)
+assets/partidas.js lógica da aba Partidas
+assets/config.js  ← URL da planilha (Apps Script)
 data/decks.js     ← os dados
+apps-script/      script da planilha + instruções
+partidas.html     aba Partidas
 ```

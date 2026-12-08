@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Partidas — Decks Pauper</title>
+<meta name="description" content="Registro de partidas de Pauper: cada jogador anota seu deck, o deck do oponente e o resultado, com gráficos de desempenho e matchups.">
+<meta name="theme-color" content="#c1121f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23c1121f'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='white' font-family='Georgia' font-weight='bold'%3EP%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <nav class="tabs" aria-label="Seções do site">
+      <a href="./">Decks</a>
+      <a href="partidas.html" aria-current="page">Partidas</a>
+    </nav>
+    <div class="hero-grid" style="padding-bottom:18px">
+      <div>
+        <h1><span class="thin">Registro de partidas</span>Deck <em>x</em> deck</h1>
+        <p class="lead">Cada jogador registra <strong>o deck que jogou</strong>, <strong>o deck do oponente</strong> e <strong>o resultado</strong>. Os gráficos mostram o desempenho de cada um e como cada deck se sai contra os outros.</p>
+      </div>
+    </div>
+    <div id="banner"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- FORMULÁRIO -->
+  <section class="section" aria-labelledby="form-title">
+    <div class="sec-head"><h2 id="form-title">Registrar partida</h2><p>Leva 10 segundos</p></div>
+    <form class="chart form" id="form" autocomplete="off">
+      <div class="field">
+        <label for="fJogador">Jogador</label>
+        <input id="fJogador" list="listaJogadores" placeholder="Seu nick" maxlength="40" required>
+        <datalist id="listaJogadores"></datalist>
+      </div>
+      <div class="field">
+        <label for="fDeck">Meu deck</label>
+        <select id="fDeck" required></select>
+        <input id="fDeckOutro" placeholder="Nome do deck" maxlength="50" hidden>
+      </div>
+      <div class="field">
+        <label for="fOponente">Deck do oponente</label>
+        <select id="fOponente" required></select>
+        <input id="fOponenteOutro" placeholder="Nome do deck" maxlength="50" hidden>
+      </div>
+      <div class="field wide">
+        <span class="lbl" id="lblRes">Resultado (melhor de 3)</span>
+        <div class="seg" id="fResultado" role="group" aria-labelledby="lblRes">
+          <button type="button" class="W" data-res="W" data-placar="2-0">2-0<small>Vitória</small></button>
+          <button type="button" class="W" data-res="W" data-placar="2-1">2-1<small>Vitória</small></button>
+          <button type="button" class="L" data-res="L" data-placar="1-2">1-2<small>Derrota</small></button>
+          <button type="button" class="L" data-res="L" data-placar="0-2">0-2<small>Derrota</small></button>
+          <button type="button" class="D" data-res="D" data-placar="1-1">Empate<small>&nbsp;</small></button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="fEvento">Onde</label>
+        <select id="fEvento">
+          <option>Liga MTGO</option>
+          <option>Challenge MTGO</option>
+          <option>Torneio presencial</option>
+          <option>Treino / amistoso</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fData">Data</label>
+        <input id="fData" type="date">
+      </div>
+      <div class="field" style="align-content:end">
+        <div class="actions">
+          <button class="btn" id="fEnviar" type="submit">Registrar partida</button>
+        </div>
+      </div>
+      <p class="hint wide" id="formMsg" role="status" aria-live="polite" style="grid-column:1/-1;margin:0"></p>
+    </form>
+  </section>
+
+  <!-- ANÁLISE -->
+  <section class="section" aria-labelledby="ana-title">
+    <div class="sec-head"><h2 id="ana-title">Desempenho</h2><p id="anaSub"></p></div>
+    <div class="chart" style="display:grid;gap:12px">
+      <div class="form" style="grid-template-columns:1fr 1fr">
+        <div class="field">
+          <label for="selJogador">Jogador</label>
+          <select id="selJogador"></select>
+        </div>
+        <div class="field">
+          <label for="selDeck">Deck jogado</label>
+          <select id="selDeck"></select>
+        </div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+    </div>
+  </section>
+
+  <section class="section" id="secJogadores" aria-labelledby="jog-title">
+    <div class="sec-head"><h2 id="jog-title">Jogadores</h2><p>Toque num jogador para ver só os dados dele</p></div>
+    <div class="chart" id="chartJogadores"></div>
+  </section>
+
+  <section class="section" aria-labelledby="deck-title">
+    <div class="sec-head"><h2 id="deck-title">Desempenho por deck jogado</h2><p>Vitórias, empates e derrotas</p></div>
+    <div class="chart">
+      <div class="legend-mini"><span><span class="sq" style="background:var(--g)"></span> Vitória</span><span><span class="sq" style="background:var(--tc)"></span> Empate</span><span><span class="sq" style="background:var(--accent)"></span> Derrota</span></div>
+      <div id="chartDecks"></div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="opp-title">
+    <div class="sec-head"><h2 id="opp-title">Contra cada deck</h2><p id="oppSub">Resultado contra cada deck oponente</p></div>
+    <div class="chart">
+      <div class="legend-mini"><span><span class="sq" style="background:var(--g)"></span> Vitória</span><span><span class="sq" style="background:var(--tc)"></span> Empate</span><span><span class="sq" style="background:var(--accent)"></span> Derrota</span></div>
+      <div id="chartOponentes"></div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="mx-title">
+    <div class="sec-head"><h2 id="mx-title">Matriz deck x deck</h2><p>Linhas: deck jogado • Colunas: oponente • V-D-E e % de vitória</p></div>
+    <div class="chart"><div class="matrix-wrap" id="matrix"></div></div>
+  </section>
+
+  <section class="section" aria-labelledby="hist-title">
+    <div class="sec-head"><h2 id="hist-title">Últimas partidas</h2><p>Você pode apagar as que registrou neste aparelho</p></div>
+    <div class="chart"><ul class="hist" id="hist"></ul></div>
+  </section>
+
+  <footer>
+    <strong>Como é calculado:</strong> % de vitória = vitórias ÷ partidas (empates contam como partida sem vitória). Cada linha registrada é uma partida melhor de 3.
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/config.js"></script>
+<script src="data/decks.js"></script>
+<script src="assets/partidas.js"></script>
+</body>
+</html>

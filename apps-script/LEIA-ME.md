@@ -1,0 +1,24 @@
+# Configurar a aba Partidas (planilha Google)
+
+O GitHub Pages só exibe arquivos; quem **guarda** as partidas é uma planilha Google com este script.
+
+1. Crie uma planilha nova no Google Drive (ex.: **Pauper – Partidas**).
+2. Menu **Extensões → Apps Script**. Apague o conteúdo e cole o arquivo [`Code.gs`](Code.gs). Salve.
+3. **Implantar → Nova implantação** → engrenagem → **App da Web**:
+   - *Executar como:* **Eu**
+   - *Quem pode acessar:* **Qualquer pessoa**
+4. Autorize o acesso quando o Google pedir e copie a **URL do app da Web** (termina em `/exec`).
+5. No GitHub, edite `assets/config.js` e cole a URL entre as aspas:
+   ```js
+   window.PARTIDAS_API = "https://script.google.com/macros/s/XXXX/exec";
+   ```
+6. Commit. Em ~1 minuto a aba Partidas passa a usar a planilha (o aviso "Modo local" some).
+
+A aba **Partidas** é criada sozinha na primeira gravação. Você pode corrigir ou apagar linhas direto na planilha.
+
+## Se mudar o script depois
+Use **Implantar → Gerenciar implantações → editar (lápis) → Versão: Nova versão**. Assim a URL continua a mesma.
+
+## Segurança
+- Qualquer pessoa com o link do site consegue registrar partidas (não há login).
+- Só dá para apagar pelo site a partida registrada no mesmo aparelho/navegador (cada uma tem uma chave guardada nele). Você, como dono da planilha, pode apagar qualquer linha direto no Google Sheets.
