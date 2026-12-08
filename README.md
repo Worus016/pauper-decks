@@ -1,0 +1,43 @@
+# Decks Pauper por Arquétipo
+
+Infográfico interativo dos decks de **Magic: The Gathering – Pauper**, organizados por arquétipo, tier e estilo.
+
+## Como atualizar a lista
+
+Todos os dados ficam em **`data/decks.js`**. Contagens, gráfico, tiers e filtros são recalculados sozinhos.
+
+1. No GitHub, abra `data/decks.js` e clique no lápis (✏️ *Edit*).
+2. Para adicionar um deck, copie uma linha e troque os valores:
+   ```js
+   { nome: "Dimir Faeries", cores: "UB", tier: "1", tag: "Aggro-Tempo" },
+   ```
+   - **cores**: `W` Branco, `U` Azul, `B` Preto, `R` Vermelho, `G` Verde, `C` Incolor, `X` 4C+
+   - **tier**: `"1"`, `"2"`, `"C"` (Competitive) ou `"R"` (Rogue)
+   - **tag**: `Aggro`, `Aggro-Tempo`, `Control`, `Combo`, `Midrange` (ou combinações, como `Control Combo`)
+3. Atualize `atualizado:` com a data de hoje e, se quiser, registre a mudança em `changelog`.
+4. Clique em **Commit changes**. O site se atualiza em cerca de 1 minuto.
+
+> Atenção às vírgulas: toda linha `{ ... }` termina com vírgula, menos a última de cada lista.
+
+## Publicar com GitHub Pages
+
+**Settings → Pages → Build and deployment → Source: *Deploy from a branch* → Branch: `main` / `(root)` → Save.**
+O endereço fica `https://<seu-usuario>.github.io/<nome-do-repositorio>/`.
+
+## Recursos
+
+- Busca por deck ou arquétipo (atalho: tecla `/`)
+- Filtros por estilo, tier e cor (cores combinadas: ex. U + B = decks Dimir)
+- Clique numa barra do gráfico para ver só aquele arquétipo
+- Ordenação: mais decks, melhor tier ou A–Z
+- **Copiar link** guarda os filtros na URL (ex.: `#tier=1&cor=UB`), para compartilhar uma visão específica
+- Tema claro/escuro automático e layout para celular
+
+## Estrutura
+
+```
+index.html        página
+assets/style.css  visual
+assets/app.js     lógica (não precisa mexer para atualizar decks)
+data/decks.js     ← os dados
+```

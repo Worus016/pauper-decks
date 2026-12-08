@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Decks Pauper por Arquétipo</title>
+<meta name="description" content="Infográfico interativo dos decks de Magic: The Gathering Pauper, organizados por arquétipo, tier e estilo.">
+<meta property="og:title" content="Decks Pauper por Arquétipo">
+<meta property="og:description" content="Decks de Pauper organizados por arquétipo, tier e estilo — com filtros e busca.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#c1121f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23c1121f'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='white' font-family='Georgia' font-weight='bold'%3EP%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#explorar">Pular para os decks</a>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <span class="pill">Magic: The Gathering • <strong>Pauper</strong></span>
+      <span class="pill" id="updated">Atualizado —</span>
+    </div>
+    <div class="hero-grid">
+      <div>
+        <h1><span class="thin">Infográfico — Formato Pauper</span>Decks por <em>arquétipo</em></h1>
+        <p class="lead" id="lead">Carregando…</p>
+      </div>
+      <div class="stats" id="stats" aria-label="Resumo"></div>
+    </div>
+    <div class="legend" aria-label="Legenda de cores de mana">
+      <strong>Cores</strong>
+      <span class="mana"><span class="dot W">W</span> Branco</span>
+      <span class="mana"><span class="dot U">U</span> Azul</span>
+      <span class="mana"><span class="dot B">B</span> Preto</span>
+      <span class="mana"><span class="dot R">R</span> Vermelho</span>
+      <span class="mana"><span class="dot G">G</span> Verde</span>
+      <span class="mana"><span class="dot C">◇</span> Incolor</span>
+      <span class="mana"><span class="dot X">✦</span> 4C+</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="section" aria-labelledby="chart-title">
+    <div class="sec-head">
+      <h2 id="chart-title">Onde os decks se concentram</h2>
+      <p>Toque em um arquétipo para filtrar os cartões</p>
+    </div>
+    <div class="chart" id="chart"></div>
+    <p class="chart-note" id="chartNote"></p>
+  </section>
+
+  <section class="section" aria-labelledby="tier-title">
+    <div class="sec-head">
+      <h2 id="tier-title">Distribuição por tier</h2>
+      <p>Toque em um deck para encontrá-lo na lista</p>
+    </div>
+    <div class="chart">
+      <div class="tierbar" id="tierbar" role="img"></div>
+      <div class="tier-legend" id="tierLegend"></div>
+      <div class="tier-grid" id="tierGrid"></div>
+    </div>
+    <p class="chart-note">Os tiers são <strong>por deck, não por arquétipo</strong>: uma mesma família pode ir do Tier 1 ao Rogue dependendo da versão.</p>
+  </section>
+
+  <div class="controls" id="explorar">
+    <div class="controls-inner">
+      <div class="search">
+        <input id="q" type="search" placeholder="Buscar deck ou arquétipo… ex: Tron, Madness, Bogles" aria-label="Buscar deck ou arquétipo" autocomplete="off">
+        <button class="fbtn ghost" id="share" type="button" title="Copiar link com os filtros atuais" aria-label="Copiar link com os filtros atuais">🔗<span class="hide-sm"> Copiar link</span></button>
+      </div>
+      <div class="frow" role="group" aria-label="Filtro por estilo">
+        <span class="flabel">Estilo</span>
+        <div class="scroller" id="styleBtns"></div>
+      </div>
+      <div class="frow" role="group" aria-label="Filtro por tier">
+        <span class="flabel">Tier</span>
+        <div class="scroller" id="tierBtns"></div>
+      </div>
+      <div class="frow" role="group" aria-label="Filtro por cor">
+        <span class="flabel">Cor</span>
+        <div class="scroller" id="colorBtns"></div>
+      </div>
+      <div class="frow last">
+        <span class="flabel">Ordem</span>
+        <select id="sort" aria-label="Ordenar arquétipos">
+          <option value="size">Mais decks</option>
+          <option value="tier">Melhor tier</option>
+          <option value="az">A–Z</option>
+        </select>
+        <button class="fbtn ghost" id="clear" type="button">Limpar filtros</button>
+        <span class="result-count" id="resultCount" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty">Nenhum deck encontrado para essa combinação. Tente outro nome ou <button class="linkbtn" type="button" data-clear>limpe os filtros</button>.</div>
+
+  <section class="section" aria-labelledby="log-title">
+    <div class="sec-head"><h2 id="log-title">Histórico de mudanças</h2></div>
+    <div class="changelog" id="changelog"></div>
+  </section>
+
+  <footer>
+    <strong>Fonte:</strong> lista própria de decks (Deck | Arquétipo | Tier | TAG). Os tiers são uma classificação pessoal, não de trackers externos. A identidade de cor é uma leitura visual a partir do nome de cada deck.
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/decks.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
