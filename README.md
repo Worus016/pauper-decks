@@ -52,7 +52,7 @@ As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.
 
 ## Aba Resultados
 
-`torneios.html` — ligas e Challenges de Pauper publicados no **mtgo.com/decklists** (lidos pela planilha). Para cada lista: colocação, jogador, lista completa, **sugestão de arquétipo** (comparação com as listas já salvas) e botão para **salvar no deck**. Mostra também o metagame do evento.
+`torneios.html` — eventos de Pauper do **mtgtop8.com** (presenciais e MTGO, com filtro Brasil), lidos pela planilha. Para cada lista: colocação, jogador, arquétipo do mtgtop8, lista completa, **associação com um deck da sua classificação** (pelo nome ou comparando com listas salvas) e botão para **salvar no deck**. Mostra também o metagame do evento.
 
 ## Cartas (Scryfall)
 
@@ -69,7 +69,7 @@ assets/config.js  ← URL da planilha (Apps Script)
 data/decks.js     ← os dados
 apps-script/      script da planilha + instruções
 partidas.html     aba Partidas
-torneios.html     aba Resultados (MTGO)
+torneios.html     aba Resultados (mtgtop8)
 assets/decklist.js leitura de listas + Scryfall
 ```
 

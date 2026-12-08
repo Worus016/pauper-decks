@@ -2,7 +2,6 @@
   "use strict";
 
   var PD = window.PauperDados, DL = window.Decklist;
-  var MTGO = "https://www.mtgo.com";
   var LIMIAR = 0.55; // semelhança mínima para sugerir um arquétipo
 
   function $(id) { return document.getElementById(id); }
@@ -11,67 +10,96 @@
   function fmtDate(iso) { var p = String(iso || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso; }
   function plural(n, um, varios) { return n + " " + (n === 1 ? um : varios); }
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2200); }
-  function ordinal(n) { return n ? n + "º" : ""; }
+  function posTxt(p) { return /-/.test(p) ? p + "º" : p + "º"; }
 
   var D = null;            // dados do site (decks, listas)
   var REFS = [];           // listas salvas já lidas: {deck, deckId, p}
-  var eventos = [], tipo = "all", EV = null;
+  var eventos = [], tipo = "all", EV = null, pagina = 0;
+  var DECKS = []; // todos os decks da classificação
 
   function montarRefs() {
     var porNome = {};
-    D.arquetipos.forEach(function (a) { a.decks.forEach(function (d) { porNome[norm(d.nome)] = d; }); });
+    DECKS = [];
+    D.arquetipos.forEach(function (a) { a.decks.forEach(function (d) { porNome[norm(d.nome)] = d; DECKS.push(d); }); });
     REFS = [];
     D.listas.forEach(function (l) {
       var d = porNome[norm(l.deck)]; if (!d || !l.lista) return;
       var p = DL.parse(l.lista); if (p.main.length) REFS.push({ deck: d.nome, deckId: d.id, p: p });
     });
   }
-  function sugerir(p) {
+  // palavras que não ajudam a identificar o deck
+  var VAZIAS = { mono: 1, the: 1, deck: 1, pauper: 1, "": 1 };
+  var CORES = { blue: "u", azul: "u", red: "r", black: "b", white: "w", green: "g" };
+  function tokens(nome) {
+    return norm(nome).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(function (t) { return !VAZIAS[t]; }).map(function (t) { return CORES[t] || t; });
+  }
+  function porNomeTop8(nome) {
+    var alvo = norm(nome), tk = tokens(nome), best = null;
+    DECKS.forEach(function (d) {
+      if (norm(d.nome) === alvo) { best = { deck: d.nome, deckId: d.id, s: 1, via: "nome" }; return; }
+      if (best && best.s === 1) return;
+      var td = tokens(d.nome), comuns = tk.filter(function (t) { return td.indexOf(t) > -1; }).length;
+      var j = comuns / (tk.length + td.length - comuns || 1);
+      if (!best || j > best.s) best = { deck: d.nome, deckId: d.id, s: j, via: "nome" };
+    });
+    return best && best.s >= 0.6 ? best : null;
+  }
+  function sugerir(dk) {
+    var exato = porNomeTop8(dk.nomeDeck);
+    if (exato && exato.s === 1) return exato;
     var best = null;
     REFS.forEach(function (r) {
-      var s = DL.similaridade(p, r.p);
-      if (!best || s > best.s) best = { deck: r.deck, deckId: r.deckId, s: s };
+      var s = DL.similaridade(dk.p, r.p);
+      if (!best || s > best.s) best = { deck: r.deck, deckId: r.deckId, s: s, via: "lista" };
     });
-    return best && best.s >= LIMIAR ? best : null;
+    if (best && best.s >= LIMIAR) return best;
+    return exato;
   }
   function jaSalva(ev, dk) {
-    var link = MTGO + ev.url;
-    return D.listas.find(function (l) { return l.link === link && norm(l.jogador) === norm(dk.jogador); });
+    return D.listas.find(function (l) { return l.link === dk.link; });
   }
 
   /* ---------- lista de eventos ---------- */
-  function mesAtual() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
-
   function carregarEventos() {
-    var mes = $("mes").value || mesAtual();
-    $("evList").innerHTML = '<li class="muted-box">Buscando eventos de ' + esc(mes.split("-").reverse().join("/")) + "…</li>";
-    PD.consultar({ action: "torneios", mes: mes }).then(function (j) {
-      eventos = j.torneios || [];
+    pagina++;
+    $("maisBtn").disabled = true;
+    if (pagina === 1) $("evList").innerHTML = '<li class="muted-box">Buscando eventos no mtgtop8…</li>';
+    PD.consultar({ action: "torneios", cp: pagina }).then(function (j) {
+      var ids = {}; eventos.forEach(function (e) { ids[e.id] = 1; });
+      (j.torneios || []).forEach(function (e) { if (!ids[e.id]) eventos.push(e); });
+      $("maisBtn").hidden = !(j.torneios || []).length;
       renderEventos();
     }).catch(function (err) {
+      pagina--;
       $("evList").innerHTML = '<li class="muted-box">Não consegui buscar os eventos: ' + esc(err.message) + "</li>";
-    });
+    }).then(function () { $("maisBtn").disabled = false; });
   }
 
+  function passaTipo(e) {
+    if (tipo === "all") return true;
+    if (tipo === "br") return /brazil|brasil/i.test(e.local + " " + e.nome);
+    return e.tipo === tipo;
+  }
   function renderEventos() {
-    var lista = eventos.filter(function (e) { return tipo === "all" || e.tipo === tipo; });
+    var lista = eventos.filter(passaTipo);
     $("evSub").textContent = plural(lista.length, "evento", "eventos");
     $("evList").innerHTML = lista.length ? lista.map(function (e) {
-      var on = EV && EV.url === e.url;
-      return '<li><button type="button" class="evitem' + (on ? " on" : "") + '" data-url="' + esc(e.url) + '"><span class="evtag ' + e.tipo + '">' + (e.tipo === "challenge" ? "Challenge" : e.tipo === "league" ? "Liga" : "Evento") + '</span><span class="evname">' + esc(e.nome) + '</span><span class="evdate">' + fmtDate(e.data) + "</span></button></li>";
-    }).join("") : '<li class="muted-box">Nenhum evento de Pauper nesse mês.</li>';
+      var on = EV && EV.id === e.id;
+      var tag = e.tipo === "online" ? "MTGO" : e.tipo === "paper" ? "Presencial" : "Evento";
+      return '<li><button type="button" class="evitem' + (on ? " on" : "") + '" data-id="' + esc(e.id) + '"><span class="evtag ' + (e.tipo || "") + '">' + tag + '</span><span class="evname">' + esc(e.nome) + (e.local ? '<small class="evloc">' + esc(e.local) + "</small>" : "") + '</span><span class="evdate">' + fmtDate(e.data) + "</span></button></li>";
+    }).join("") : '<li class="muted-box">Nenhum evento com esse filtro — tente "Carregar eventos mais antigos".</li>';
   }
 
   /* ---------- um evento ---------- */
-  function abrirEvento(url) {
+  function abrirEvento(id) {
     $("evSec").hidden = false;
     $("evNome").textContent = "Carregando…"; $("evInfo").textContent = "";
     $("metaBox").innerHTML = ""; $("evDecks").innerHTML = '<li class="muted-box">Lendo as listas no mtgo.com…</li>';
-    history.replaceState(null, "", "#ev=" + encodeURIComponent(url));
+    history.replaceState(null, "", "#ev=" + encodeURIComponent(id));
     $("evSec").scrollIntoView({ behavior: "smooth", block: "start" });
-    PD.consultar({ action: "torneio", url: url }).then(function (j) {
+    PD.consultar({ action: "torneio", id: id }).then(function (j) {
       EV = j.torneio;
-      EV.decks.forEach(function (dk) { dk.p = DL.fromArrays(dk.main, dk.side); dk.sug = sugerir(dk.p); });
+      EV.decks.forEach(function (dk) { dk.p = DL.fromArrays(dk.main, dk.side); dk.sug = sugerir(dk); });
       renderEvento();
       renderEventos();
     }).catch(function (err) {
@@ -83,7 +111,7 @@
   function renderMeta() {
     var cont = {}, semRef = 0;
     EV.decks.forEach(function (dk) {
-      var s = jaSalva(EV, dk), nome = s ? s.deck : dk.sug ? dk.sug.deck : null;
+      var nome = dk.nomeDeck || (dk.sug && dk.sug.deck);
       if (nome) cont[nome] = (cont[nome] || 0) + 1; else semRef++;
     });
     var rows = Object.keys(cont).map(function (k) { return [k, cont[k]]; }).sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); });
@@ -92,7 +120,7 @@
       (rows.length ? rows.map(function (r) {
         return '<div class="wr-row"><span class="wr-name">' + esc(r[0]) + '</span><span class="wr-track"><i style="width:' + (r[1] / max * 100) + '%;background:var(--accent)"></i></span><span class="wr-num"><b>' + r[1] + "</b><small>" + Math.round(r[1] / tot * 100) + "%</small></span></div>";
       }).join("") : "") +
-      (semRef ? '<p class="chart-note">' + plural(semRef, "lista ainda sem arquétipo reconhecido", "listas ainda sem arquétipo reconhecido") + ". Quanto mais listas salvas no site, melhor a sugestão — salve algumas abaixo.</p>" : "");
+      (semRef ? '<p class="chart-note">' + plural(semRef, "lista sem arquétipo", "listas sem arquétipo") + ".</p>" : "");
   }
 
   function opcoesDecks(sel) {
@@ -103,22 +131,21 @@
 
   function renderEvento() {
     $("evNome").textContent = EV.nome;
-    $("evInfo").innerHTML = fmtDate(EV.data) + " • " + plural(EV.decks.length, "lista", "listas") + ' • <a href="' + MTGO + esc(EV.url) + '" target="_blank" rel="noopener">mtgo.com ↗</a>';
+    $("evInfo").innerHTML = fmtDate(EV.data) + (EV.jogadores ? " • " + EV.jogadores + " jogadores" : "") + " • " + plural(EV.decks.length, "lista", "listas") + ' • <a href="' + esc(EV.url) + '" target="_blank" rel="noopener">mtgtop8 ↗</a>';
     renderMeta();
     filtrar();
   }
 
   function deckItemHTML(dk, i) {
     var salva = jaSalva(EV, dk);
-    var pos = EV.tipo === "league" ? (dk.vd ? dk.vd.v + "-" + dk.vd.d : "5-0") : ordinal(dk.pos) || "—";
-    var tag = salva ? '<span class="sug ok">✓ ' + esc(salva.deck) + "</span>"
-      : dk.sug ? '<span class="sug">' + esc(dk.sug.deck) + " <small>" + Math.round(dk.sug.s * 100) + "%</small></span>"
-      : '<span class="sug none">sem sugestão</span>';
-    var vd = EV.tipo !== "league" && dk.vd ? '<small class="vd">' + dk.vd.v + "-" + dk.vd.d + "</small>" : "";
-    return '<li class="evdeck" data-i="' + i + '"><div class="evrow"><span class="pos">' + pos + '</span><span class="who"><b>' + esc(dk.jogador) + "</b>" + vd + "</span>" + tag + "</div>" +
+    var pos = dk.pos ? posTxt(dk.pos) : "—";
+    var tag = salva ? '<span class="sug ok" title="Salva no site">✓ ' + esc(salva.deck) + "</span>"
+      : dk.sug ? '<span class="sug" title="Deck da sua classificação">→ ' + esc(dk.sug.deck) + (dk.sug.s < 1 ? " <small>" + Math.round(dk.sug.s * 100) + "%</small>" : "") + "</span>"
+      : '<span class="sug none">não está na lista</span>';
+    return '<li class="evdeck" data-i="' + i + '"><div class="evrow"><span class="pos">' + pos + '</span><span class="who"><b>' + esc(dk.nomeDeck || "Deck") + '</b><small class="vd">' + esc(dk.jogador) + "</small></span>" + tag + "</div>" +
       "<details><summary>Ver lista (" + dk.p.nMain + (dk.p.nSide ? " + " + dk.p.nSide : "") + ")</summary>" + DL.html(dk.p) +
       (salva ? "" : '<div class="savebox"><label class="lbl" for="sv' + i + '">Salvar no site como</label><div class="saverow"><select id="sv' + i + '">' + (dk.sug ? "" : '<option value="" selected disabled>Escolha o deck…</option>') + opcoesDecks(dk.sug ? dk.sug.deckId : "") + '</select><button type="button" class="btn sm" data-save="' + i + '">Salvar</button></div></div>') +
-      '<div class="lact" style="margin-top:8px"><button type="button" class="del" data-copy="' + i + '">Copiar lista</button></div>' +
+      '<div class="lact" style="margin-top:8px"><button type="button" class="del" data-copy="' + i + '">Copiar lista</button><a class="del" href="' + esc(dk.link) + '" target="_blank" rel="noopener">mtgtop8 ↗</a></div>' +
       "</details></li>";
   }
 
@@ -126,7 +153,7 @@
     var t = norm($("evBusca").value);
     var html = EV.decks.map(function (dk, i) {
       if (t) {
-        var alvo = norm(dk.jogador + " " + (dk.sug ? dk.sug.deck : "") + " " + dk.main.concat(dk.side).map(function (c) { return c[1]; }).join(" "));
+        var alvo = norm(dk.jogador + " " + dk.nomeDeck + " " + (dk.sug ? dk.sug.deck : "") + " " + dk.main.concat(dk.side).map(function (c) { return c[1]; }).join(" "));
         if (alvo.indexOf(t) < 0) return "";
       }
       return deckItemHTML(dk, i);
@@ -139,8 +166,8 @@
     var deck = null;
     D.arquetipos.forEach(function (a) { a.decks.forEach(function (d) { if (d.id === id) deck = d; }); });
     if (!deck) { toast("Escolha o deck"); return; }
-    var pos = EV.tipo === "league" ? "5-0" : ordinal(dk.pos);
-    var lista = { deck_id: deck.id, deck: deck.nome, jogador: dk.jogador, titulo: EV.nome + (pos ? " — " + pos : ""), data: EV.data, lista: DL.texto(dk.p), link: MTGO + EV.url };
+    var pos = dk.pos ? posTxt(dk.pos) : "";
+    var lista = { deck_id: deck.id, deck: deck.nome, jogador: dk.jogador, titulo: EV.nome + (pos ? " — " + pos : ""), data: EV.data, lista: DL.texto(dk.p), link: dk.link };
     var chave = PD.novaChave();
     btn.disabled = true; btn.textContent = "Salvando…";
     PD.enviar({ action: "addLista", lista: lista, chave: chave }).then(function (r) {
@@ -148,23 +175,21 @@
       D.listas.push(Object.assign({ id: r && r.id }, lista));
       montarRefs();
       // novas referências melhoram a sugestão das outras listas
-      EV.decks.forEach(function (x) { x.sug = sugerir(x.p); });
+      EV.decks.forEach(function (x) { x.sug = sugerir(x); });
       toast("Lista salva em " + deck.nome + "!");
       renderEvento();
     }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "Salvar"; });
   }
 
   /* ---------- eventos ---------- */
-  $("mes").value = mesAtual();
-  $("mes").max = mesAtual();
-  $("mes").addEventListener("change", carregarEventos);
+  $("maisBtn").addEventListener("click", carregarEventos);
   $("tipoBtns").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
     tipo = b.dataset.tipo;
     this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
     renderEventos();
   });
-  $("evList").addEventListener("click", function (e) { var b = e.target.closest(".evitem"); if (b) abrirEvento(b.dataset.url); });
+  $("evList").addEventListener("click", function (e) { var b = e.target.closest(".evitem"); if (b) abrirEvento(b.dataset.id); });
   var bt;
   $("evBusca").addEventListener("input", function () { clearTimeout(bt); bt = setTimeout(filtrar, 120); });
   $("evDecks").addEventListener("click", function (e) {
@@ -175,7 +200,7 @@
 
   /* ---------- início ---------- */
   if (!PD.temPlanilha) {
-    $("banner").innerHTML = '<div class="banner">Esta aba precisa da planilha configurada (o mtgo.com só é lido através dela).</div>';
+    $("banner").innerHTML = '<div class="banner">Esta aba precisa da planilha configurada (o mtgtop8 só é lido através dela).</div>';
     $("evList").innerHTML = '<li class="muted-box">Indisponível sem a planilha.</li>';
     return;
   }

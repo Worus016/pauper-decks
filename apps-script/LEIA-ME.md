@@ -29,12 +29,12 @@ No site, toque em **✏️ Editar**, digite a senha e, na primeira vez, clique e
 - **Partidas** – registro de partidas
 - **Historico** – registro automático das mudanças de tier, estilo etc.
 
-## Resultados do MTGO (aba Resultados)
-A aba **Resultados** lê o mtgo.com por meio deste script (o navegador não consegue acessá-lo direto).
+## Resultados (aba Resultados – mtgtop8)
+A aba **Resultados** lê o mtgtop8.com por meio deste script (o navegador não consegue acessá-lo direto).
 Na primeira implantação depois desta versão, o Google vai pedir uma **autorização nova** ("conectar a um serviço externo") — aceite.
 
-Para conferir se a leitura funciona: no editor do Apps Script, escolha a função **testarMTGO** e clique em **Executar**; o log mostra os eventos encontrados e o 1º colocado.
-Se o mtgo.com mudar o formato das páginas, o log mostra o erro — me mande o texto que eu ajusto.
+Para conferir se a leitura funciona: no editor do Apps Script, escolha a função **testarMtgtop8** e clique em **Executar**; o log mostra os eventos encontrados e o 1º colocado.
+Se o mtgtop8 mudar o formato das páginas, o log mostra o erro — me mande o texto que eu ajusto.
 
 ## Se mudar o script depois
 Use **Implantar → Gerenciar implantações → editar (lápis) → Versão: Nova versão**. Assim a URL continua a mesma.

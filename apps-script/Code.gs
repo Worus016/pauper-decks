@@ -92,8 +92,8 @@ function doGet(e) {
     var prm = (e && e.parameter) || {};
     var acao = prm.action || 'all';
     if (acao === 'list') return json_({ ok: true, partidas: ler_('Partidas').map(publico_) });
-    if (acao === 'torneios') return json_({ ok: true, torneios: torneios_(prm.mes) });
-    if (acao === 'torneio') return json_({ ok: true, torneio: torneio_(prm.url) });
+    if (acao === 'torneios') return json_({ ok: true, torneios: torneios_(prm.cp) });
+    if (acao === 'torneio') return json_({ ok: true, torneio: torneio_(prm.id) });
     var hist = ler_('Historico');
     return json_({
       ok: true,
@@ -244,84 +244,108 @@ function apagaComChave_(nome, b) {
 }
 
 /* =====================================================================
- * RESULTADOS DO MTGO (mtgo.com/decklists)
- * O site não pode ler o mtgo.com direto do navegador; o script busca
+ * RESULTADOS DO MTGTOP8 (mtgtop8.com/format?f=PAU)
+ * O site não pode ler o mtgtop8 direto do navegador; o script busca
  * e devolve só o necessário. Respostas ficam em cache por algumas horas.
  * ===================================================================== */
-var MTGO = 'https://www.mtgo.com';
+var TOP8 = 'https://mtgtop8.com/';
 
-function nomeEvento_(slug) {
-  return slug.split('-').map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ');
+function semTags_(h) {
+  return String(h || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#039;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+}
+function dataTop8_(d) { // 06/12/26 -> 2026-12-06
+  var m = String(d || '').match(/(\d{2})\/(\d{2})\/(\d{2})/);
+  return m ? '20' + m[3] + '-' + m[2] + '-' + m[1] : '';
+}
+function baixar_(url) {
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0 (pauper-decks site)' } });
+  if (r.getResponseCode() !== 200) throw new Error('mtgtop8 respondeu ' + r.getResponseCode());
+  return textoDe_(r);
 }
 
-/** Lista os eventos de Pauper de um mês ('AAAA-MM'). */
-function torneios_(mes) {
-  if (!/^\d{4}-\d{2}$/.test(String(mes || ''))) mes = Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
-  var cache = CacheService.getScriptCache(), ck = 'idx_' + mes;
+function textoDe_(resp) {
+  var ct = String((resp.getHeaders() || {})['Content-Type'] || '');
+  var cs = (ct.match(/charset=([\w-]+)/i) || [])[1];
+  if (!cs) { var head = resp.getContentText('ISO-8859-1').slice(0, 2000); cs = (head.match(/charset=["']?([\w-]+)/i) || [])[1] || 'UTF-8'; }
+  return resp.getContentText(cs);
+}
+
+/** Lista eventos de Pauper (página cp do mtgtop8). */
+function torneios_(cp) {
+  cp = Math.max(1, Math.min(20, parseInt(cp, 10) || 1));
+  var cache = CacheService.getScriptCache(), ck = 'top8idx_' + cp;
   var c = cache.get(ck);
   if (c) return JSON.parse(c);
-  var p = mes.split('-');
-  var resp = UrlFetchApp.fetch(MTGO + '/decklists/' + p[0] + '/' + p[1], { muteHttpExceptions: true, followRedirects: true });
-  if (resp.getResponseCode() !== 200) throw new Error('mtgo.com respondeu ' + resp.getResponseCode());
-  var html = resp.getContentText();
-  var re = /\/decklist\/(pauper-[a-z0-9-]*?)-(\d{4})-(\d{2})-(\d{2})(\d+)/g, m, vistos = {}, out = [];
-  while ((m = re.exec(html))) {
-    var path = m[0];
-    if (vistos[path]) continue;
-    vistos[path] = 1;
-    out.push({ url: path, nome: nomeEvento_(m[1]), data: m[2] + '-' + m[3] + '-' + m[4], tipo: /challenge/.test(m[1]) ? 'challenge' : /league/.test(m[1]) ? 'league' : 'outro' });
-  }
-  out.sort(function (a, b) { return b.data.localeCompare(a.data) || a.nome.localeCompare(b.nome); });
-  // mês atual: cache curto (novos eventos entram durante o dia)
-  var atual = mes === Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
-  cache.put(ck, JSON.stringify(out), atual ? 1800 : 21600);
+  var html = baixar_(TOP8 + 'format?f=PAU&cp=' + cp);
+  var linhas = html.split(/<tr/i), vistos = {}, out = [];
+  linhas.forEach(function (tr) {
+    var re = /<a[^>]*href=["']?[^"'>]*event\?e=(\d+)&(?:amp;)?f=PAU[^>]*>([\s\S]*?)<\/a>/gi, m, id = null, textos = [];
+    while ((m = re.exec(tr))) { id = id || m[1]; var t = semTags_(m[2]); if (t) textos.push(t); }
+    if (!id || vistos[id]) return;
+    var data = dataTop8_(semTags_(tr).match(/\d{2}\/\d{2}\/\d{2}/) ? semTags_(tr).match(/\d{2}\/\d{2}\/\d{2}/)[0] : '');
+    if (!data) return;
+    vistos[id] = 1;
+    var low = tr.toLowerCase();
+    out.push({
+      id: id,
+      nome: textos[0] || 'Evento',
+      local: (textos[1] || '').replace(/^@\s*/, ''),
+      data: data,
+      tipo: /mtgo/.test(low) ? 'online' : /paper/.test(low) ? 'paper' : '',
+      estrelas: (tr.match(/star/gi) || []).length
+    });
+  });
+  out.sort(function (a, b) { return b.data.localeCompare(a.data) || Number(b.id) - Number(a.id); });
+  if (out.length) cache.put(ck, JSON.stringify(out), 1800);
   return out;
 }
 
-/** Lê um evento: jogadores, colocação e listas. */
-function torneio_(url) {
-  url = String(url || '');
-  if (!/^\/decklist\/pauper-[a-z0-9-]+$/.test(url)) throw new Error('Endereço de evento inválido');
-  var cache = CacheService.getScriptCache(), ck = 'ev_' + url.slice(-60);
+/** Lê um evento: colocação, jogador, arquétipo (nome do mtgtop8) e listas. */
+function torneio_(id) {
+  id = String(id || '').replace(/\D/g, '');
+  if (!id) throw new Error('Evento inválido');
+  var cache = CacheService.getScriptCache(), ck = 'top8ev_' + id;
   var c = cache.get(ck);
   if (c) return JSON.parse(c);
 
-  var resp = UrlFetchApp.fetch(MTGO + url, { muteHttpExceptions: true, followRedirects: true });
-  if (resp.getResponseCode() !== 200) throw new Error('mtgo.com respondeu ' + resp.getResponseCode());
-  var data = extraiJSON_(resp.getContentText(), 'window.MTGO.decklists.data');
-  if (!data) throw new Error('Não encontrei as listas nesta página do MTGO (o site pode ter mudado)');
+  var html = baixar_(TOP8 + 'event?e=' + id + '&f=PAU');
+  var info = semTags_(html).match(/(\d+)\s+players?\s*-\s*(\d{2}\/\d{2}\/\d{2})/i);
+  var tit = html.match(/class=["']?event_title["']?[^>]*>([\s\S]*?)<\/div>/i);
+  var titulo = tit ? semTags_(tit[1]) : semTags_((html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1]).replace(/\s*@\s*mtgtop8\.com.*$/i, '');
 
-  var rank = {};
-  (data.standings || []).forEach(function (s) { rank[String(s.login_name || '').toLowerCase()] = { pos: Number(s.rank) || 0, pontos: s.score }; });
-  var placar = {};
-  (data.winloss || []).forEach(function (w) { placar[String(w.loginid)] = w; });
-
-  function cartas(lista) {
-    var m = {}, ord = [];
-    (lista || []).forEach(function (c) {
-      var nome = (c.card_attributes && c.card_attributes.card_name) || c.card_name || '';
-      var q = Number(c.qty) || 0;
-      if (!nome || !q) return;
-      if (!(nome in m)) { m[nome] = 0; ord.push(nome); }
-      m[nome] += q;
-    });
-    return ord.map(function (n) { return [m[n], n]; });
-  }
-
-  var decks = (data.decklists || []).map(function (d) {
-    var jog = d.player || d.login_name || '';
-    var r = rank[jog.toLowerCase()] || {};
-    var w = d.wins ? { v: Number(d.wins.wins) || 0, d: Number(d.wins.losses) || 0 } : (placar[String(d.loginid)] ? { v: Number(placar[String(d.loginid)].wins) || 0, d: Number(placar[String(d.loginid)].losses) || 0 } : null);
-    return { jogador: jog, pos: r.pos || 0, vd: w, main: cartas(d.main_deck), side: cartas(d.sideboard_deck) };
+  // cada link de deck: ...?e=ID&d=DECK&f=PAU  >Nome do arquétipo<
+  var re = /<a[^>]*href=["']?[^"'>]*\?e=\d+&(?:amp;)?d=(\d+)&(?:amp;)?f=PAU[^>]*>([\s\S]*?)<\/a>/gi, m, achados = [];
+  while ((m = re.exec(html))) achados.push({ d: m[1], nome: semTags_(m[2]), ini: m.index, fim: re.lastIndex });
+  var decks = [], vistos = {};
+  achados.forEach(function (a, i) {
+    if (vistos[a.d] || !a.nome) return;
+    var antes = html.slice(i ? achados[i - 1].fim : Math.max(0, a.ini - 800), a.ini);
+    var depois = html.slice(a.fim, i + 1 < achados.length ? achados[i + 1].ini : a.fim + 1500);
+    var jog = depois.match(/<a[^>]*player=[^>]*>([\s\S]*?)<\/a>/i);
+    if (!jog) return;
+    var ranks = antes.match(/>\s*(\d{1,3}(?:-\d{1,3})?)\s*</g);
+    var pos = ranks ? ranks[ranks.length - 1].replace(/[<>\s]/g, '') : '';
+    vistos[a.d] = 1;
+    decks.push({ d: a.d, nomeDeck: a.nome, jogador: semTags_(jog[1]), pos: pos });
   });
-  decks.sort(function (a, b) { return (a.pos || 999) - (b.pos || 999) || a.jogador.localeCompare(b.jogador); });
+  if (!decks.length) throw new Error('Não encontrei as listas neste evento (o mtgtop8 pode ter mudado)');
 
-  var m2 = url.match(/\/decklist\/(pauper-[a-z0-9-]*?)-(\d{4})-(\d{2})-(\d{2})\d+$/);
+  // baixa as listas no formato MTGO, todas de uma vez
+  var reqs = decks.map(function (d) { return { url: TOP8 + 'mtgo?d=' + d.d, muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0 (pauper-decks site)' } }; });
+  var resps = UrlFetchApp.fetchAll(reqs);
+  decks.forEach(function (d, i) {
+    var txt = resps[i].getResponseCode() === 200 ? textoDe_(resps[i]) : '';
+    var l = lerLista_(txt);
+    d.main = l.main; d.side = l.side;
+    d.link = TOP8 + 'event?e=' + id + '&d=' + d.d + '&f=PAU';
+  });
+
   var out = {
-    url: url,
-    nome: data.description || (m2 ? nomeEvento_(m2[1]) : 'Evento'),
-    data: m2 ? m2[2] + '-' + m2[3] + '-' + m2[4] : '',
-    tipo: /challenge/.test(url) ? 'challenge' : /league/.test(url) ? 'league' : 'outro',
+    id: id,
+    url: TOP8 + 'event?e=' + id + '&f=PAU',
+    nome: titulo || 'Evento',
+    data: info ? dataTop8_(info[2]) : '',
+    jogadores: info ? Number(info[1]) : null,
     decks: decks
   };
   var txt = JSON.stringify(out);
@@ -329,34 +353,29 @@ function torneio_(url) {
   return out;
 }
 
-/** Acha "marcador = {...}" no HTML e devolve o objeto (contando chaves, respeitando strings). */
-function extraiJSON_(html, marcador) {
-  var i = html.indexOf(marcador);
-  if (i < 0) return null;
-  var ini = html.indexOf('{', i);
-  if (ini < 0) return null;
-  var nivel = 0, emStr = false, esc = false;
-  for (var j = ini; j < html.length; j++) {
-    var ch = html.charAt(j);
-    if (emStr) {
-      if (esc) esc = false;
-      else if (ch === '\\') esc = true;
-      else if (ch === '"') emStr = false;
-      continue;
-    }
-    if (ch === '"') emStr = true;
-    else if (ch === '{') nivel++;
-    else if (ch === '}') { nivel--; if (nivel === 0) return JSON.parse(html.slice(ini, j + 1)); }
-  }
-  return null;
+/** Texto MTGO ("4 Carta", linha em branco ou "Sideboard", sideboard) -> {main, side} */
+function lerLista_(txt) {
+  var main = [], side = [], alvo = main, n = 0;
+  String(txt || '').split(/\r?\n/).forEach(function (l) {
+    l = l.trim();
+    if (!l) { if (alvo === main && n >= 40) alvo = side; return; }
+    if (/^sideboard:?$/i.test(l)) { alvo = side; return; }
+    var s = l.match(/^SB:\s*(.*)$/i), dest = alvo;
+    if (s) { dest = side; l = s[1]; }
+    var m = l.match(/^(\d+)\s+(?:\[[^\]]*\]\s*)?(.+)$/);
+    if (!m) return;
+    dest.push([Number(m[1]), m[2].trim()]);
+    if (dest === main) n += Number(m[1]);
+  });
+  return { main: main, side: side };
 }
 
-/** Rode uma vez pelo editor para testar a leitura do MTGO (veja o log). */
-function testarMTGO() {
-  var lista = torneios_();
-  Logger.log(lista.length + ' eventos: ' + JSON.stringify(lista.slice(0, 3)));
+/** Rode uma vez pelo editor para testar a leitura do mtgtop8 (veja o log). */
+function testarMtgtop8() {
+  var lista = torneios_(1);
+  Logger.log(lista.length + ' eventos. Primeiros: ' + JSON.stringify(lista.slice(0, 3)));
   if (lista.length) {
-    var ev = torneio_(lista[0].url);
-    Logger.log(ev.nome + ' — ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 300));
+    var ev = torneio_(lista[0].id);
+    Logger.log(ev.nome + ' — ' + ev.jogadores + ' jogadores, ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 400));
   }
 }

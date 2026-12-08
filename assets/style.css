@@ -330,3 +330,7 @@ body.admin .deck-name::after{content:"✎";margin-left:6px;color:var(--muted);fo
 .saverow select{flex:1;min-width:0;min-height:40px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;padding:0 10px}
 .btn.sm{min-height:40px;font-size:14px;padding:0 16px}
 .lbl{font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:800;color:var(--muted)}
+.evloc{display:block;font-weight:500;font-size:12px;color:var(--muted)}
+.evtag.online{background:var(--accent);color:#fff}
+.evtag.paper{border:1px solid var(--line2)}
+.who small.vd{display:block;margin:0;font-family:inherit;font-size:12.5px}
