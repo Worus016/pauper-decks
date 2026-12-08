@@ -50,6 +50,45 @@
     return false;
   }
 
+  /* ---------- leitor de listas (mtgtop8 .mwDeck, MTGO, Moxfield, texto) ---------- */
+  function parseDeck(txt) {
+    var out = { main: [], side: [], nome: "", criador: "" }, idx = { main: {}, side: {} }, sec = "main", nMain = 0;
+    String(txt || "").split(/\r?\n/).forEach(function (raw) {
+      var l = raw.trim();
+      // formato MTGO: linha em branco depois de um main completo = começa o sideboard
+      if (!l) { if (sec === "main" && nMain >= 40) sec = "side"; return; }
+      var meta = l.match(/^\/\/\s*(NAME|CREATOR)\s*:\s*(.+)$/i);
+      if (meta) { if (/name/i.test(meta[1])) out.nome = meta[2].trim(); else out.criador = meta[2].trim(); return; }
+      if (/^(\/\/|#)/.test(l)) return;
+      if (/^(sideboard|side ?board:?|sb:?)$/i.test(l)) { sec = "side"; return; }
+      if (/^(deck|main ?deck|maindeck|main):?$/i.test(l)) { sec = "main"; return; }
+      var s = sec, m = l.match(/^SB:\s*(.*)$/i);
+      if (m) { s = "side"; l = m[1]; }
+      var c = l.match(/^(\d+)\s*x?\s+(?:\[[^\]]*\]\s*)?(.+?)\s*(?:\([A-Z0-9]{2,6}\)\s*[\w-]*)?$/i);
+      if (!c) return;
+      var qtd = parseInt(c[1], 10), nome = c[2].trim();
+      if (!qtd || !nome) return;
+      var k = nome.toLowerCase();
+      if (s === "main") nMain += qtd;
+      if (idx[s][k] !== undefined) out[s][idx[s][k]][0] += qtd;
+      else { idx[s][k] = out[s].length; out[s].push([qtd, nome]); }
+    });
+    out.nMain = out.main.reduce(function (a, c) { return a + c[0]; }, 0);
+    out.nSide = out.side.reduce(function (a, c) { return a + c[0]; }, 0);
+    return out;
+  }
+  function deckTexto(p) { // formato limpo: "4 Nome" + "Sideboard"
+    var t = p.main.map(function (c) { return c[0] + " " + c[1]; }).join("\n");
+    if (p.side.length) t += "\n\nSideboard\n" + p.side.map(function (c) { return c[0] + " " + c[1]; }).join("\n");
+    return t;
+  }
+  function decklistHTML(p) {
+    function col(titulo, cards, n) {
+      return '<div class="dl-col"><h4>' + titulo + ' <span>' + n + '</span></h4><ul>' + cards.map(function (c) { return '<li><b>' + c[0] + "</b> " + esc(c[1]) + "</li>"; }).join("") + "</ul></div>";
+    }
+    return '<div class="decklist">' + col("Main", p.main, p.nMain) + (p.side.length ? col("Sideboard", p.side, p.nSide) : "") + "</div>";
+  }
+
   /* ---------- dados ---------- */
   var D = null, ARCH = [], ALL = [], BY_ID = {}, TOTAL = 0, N_ARCH = 0, COUNT = {};
 
@@ -275,7 +314,14 @@
       (l.lista ? '<button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
       (l.link ? '<a class="del" href="' + esc(l.link) + '" target="_blank" rel="noopener">Link ↗</a>' : "") +
       (podeApagar ? '<button type="button" class="del" data-dellista="' + esc(l.id) + '">Apagar</button>' : "") +
-      "</div></div>" + (l.lista ? "<details><summary>Ver lista (" + l.lista.split("\n").filter(function (x) { return x.trim(); }).length + " linhas)</summary><pre>" + esc(l.lista) + "</pre></details>" : "") + "</li>";
+      "</div></div>" + (l.lista ? listaCorpo(l.lista) : "") + "</li>";
+  }
+
+  function listaCorpo(txt) {
+    var p = parseDeck(txt);
+    if (!p.main.length && !p.side.length) return "<details><summary>Ver lista</summary><pre>" + esc(txt) + "</pre></details>";
+    var resumo = p.nMain + " cartas" + (p.nSide ? " + " + p.nSide + " no sideboard" : "");
+    return "<details><summary>Ver lista (" + resumo + ")</summary>" + decklistHTML(p) + "</details>";
   }
 
   function abrirDeck(id) {
@@ -301,7 +347,8 @@
       '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc(PD.nick() || "") + '" placeholder="Seu nick"></div>' +
       '<div class="field"><label for="lTit">Título / evento</label><input id="lTit" maxlength="80" placeholder="Ex.: Liga 5-0, Challenge Top 8"></div>' +
       '<div class="field"><label for="lData">Data</label><input id="lData" type="date" value="' + hoje() + '"></div>' +
-      '<div class="field wide"><label for="lTxt">Lista (uma carta por linha)</label><textarea id="lTxt" rows="9" maxlength="8000" placeholder="4 Spellstutter Sprite&#10;4 Counterspell&#10;…&#10;&#10;Sideboard&#10;3 Hydroblast"></textarea></div>' +
+      '<div class="field wide"><label for="lTxt">Lista — cole o arquivo do mtgtop8 ou do MTGO</label><textarea id="lTxt" rows="9" maxlength="12000" placeholder="// NAME : Grixis Affinity&#10;// CREATOR : SeuNick&#10;4 [MR] Thoughtcast&#10;4 [SOM] Galvanic Blast&#10;…&#10;SB:  4 [IA] Hydroblast"></textarea>' +
+      '<div class="lfile"><label class="fbtn ghost" for="lArq">📄 Abrir arquivo</label><input id="lArq" type="file" accept=".txt,.dek,.mwDeck,.dec,text/plain" hidden><span class="hint" id="lPrev"></span></div></div>' +
       '<div class="field wide"><label for="lLink">Link (opcional)</label><input id="lLink" type="url" maxlength="300" placeholder="https://moxfield.com/decks/…"></div>' +
       '<div class="actions"><button class="btn" type="submit">Enviar lista</button><span class="hint" id="lMsg" role="status"></span></div>' +
       "</form></details></section></div>";
@@ -348,7 +395,7 @@
       var c = e.target.closest("[data-copy]"), x = e.target.closest("[data-dellista]");
       if (c) {
         var l = D.listas.find(function (i) { return String(i.id) === c.dataset.copy; });
-        if (l && navigator.clipboard) navigator.clipboard.writeText(l.lista).then(function () { toast("Lista copiada!"); }, function () { toast("Não consegui copiar"); });
+        if (l && navigator.clipboard) navigator.clipboard.writeText((function () { var p = parseDeck(l.lista); return p.main.length ? deckTexto(p) : l.lista; })()).then(function () { toast("Lista copiada!"); }, function () { toast("Não consegui copiar"); });
       }
       if (x) {
         if (!armar(x)) return;
@@ -359,9 +406,27 @@
         }).catch(function (err) { toast("Erro: " + err.message); });
       }
     });
+    function preview() {
+      var txt = $("lTxt").value, p = parseDeck(txt);
+      if (!txt.trim()) { $("lPrev").textContent = ""; return p; }
+      $("lPrev").textContent = p.main.length
+        ? "✓ Reconhecido: " + p.nMain + " no main" + (p.nSide ? " + " + p.nSide + " no sideboard" : "") + (p.nMain !== 60 ? " (atenção: main com " + p.nMain + ")" : "")
+        : "Não reconheci cartas — use uma carta por linha, ex.: 4 Counterspell";
+      if (!$("lTit").value.trim() && (p.nome || p.criador)) $("lTit").value = [p.nome, p.criador ? "por " + p.criador : ""].filter(Boolean).join(" ");
+      return p;
+    }
+    $("lTxt").addEventListener("input", preview);
+    $("lArq").addEventListener("change", function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () { $("lTxt").value = String(r.result); preview(); };
+      r.readAsText(f);
+    });
     $("listaForm").addEventListener("submit", function (e) {
       e.preventDefault();
-      var lista = { deck_id: d.id, deck: d.nome, jogador: $("lJog").value.trim(), titulo: $("lTit").value.trim(), data: $("lData").value || hoje(), lista: $("lTxt").value.trim(), link: $("lLink").value.trim() };
+      var p = preview();
+      var texto = p.main.length ? deckTexto(p) : $("lTxt").value.trim();
+      var lista = { deck_id: d.id, deck: d.nome, jogador: $("lJog").value.trim(), titulo: $("lTit").value.trim(), data: $("lData").value || hoje(), lista: texto, link: $("lLink").value.trim() };
       if (!lista.lista && !lista.link) { $("lMsg").textContent = "Cole a lista ou um link."; return; }
       var btn = this.querySelector(".btn"); btn.disabled = true; $("lMsg").textContent = "Enviando…";
       var chave = PD.novaChave();
