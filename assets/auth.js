@@ -152,7 +152,8 @@ window.Auth = (function () {
       nav.appendChild(botao);
     }
     if (!PD.temPlanilha) { botao.hidden = true; return; }
-    botao.textContent = atual ? "👤 " + atual.nick : "Entrar";
+    botao.innerHTML = atual ? '👤<span class="nm"> ' + esc(atual.nick) + "</span>" : "Entrar";
+    botao.title = atual ? atual.nick + " — minha conta" : "Entrar";
     botao.classList.toggle("on", !!atual);
   }
 

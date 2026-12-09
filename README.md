@@ -54,6 +54,18 @@ O endereço fica `https://<seu-usuario>.github.io/<nome-do-repositorio>/`.
 
 As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.md`](apps-script/LEIA-ME.md). Sem configurar, a aba funciona em **modo local** (dados só no navegador).
 
+## Aba Torneios (estilo Companion)
+
+`organizador.html` — qualquer jogador logado cria um torneio e vira o organizador (admins também gerenciam qualquer torneio).
+
+- **Inscrição** com o deck que vai jogar (o deck só aparece para os outros depois do fim); o organizador pode adicionar quem não tem conta.
+- **Pareamento suíço** automático: mesma pontuação, sem revanche, bye (vitória 2-0) para o pior colocado que ainda não teve bye. Rodadas automáticas pelo nº de jogadores (ou definidas na criação).
+- **Cronômetro** da rodada para todos (organizador ajusta ±5 min ou reinicia).
+- **Minha mesa**: cada jogador vê o oponente e reporta o resultado (2-0, 2-1, empate, 1-2, 0-2); o organizador corrige qualquer mesa em *Pareamentos*.
+- **Classificação** com desempates oficiais: OMW%, GW% e OGW% (mínimo 33%). Drop a qualquer momento.
+- **Top 2/4/8** em eliminatória (1x8, 4x5, 2x7, 3x6), sem empate, até o campeão.
+- Ao encerrar, todas as partidas entram na aba **Partidas** com o deck de cada jogador.
+
 ## Aba Resultados
 
 `torneios.html` — eventos de Pauper do **mtgtop8.com** (presenciais e MTGO, com filtro Brasil), lidos pela planilha. Para cada lista: colocação, jogador, arquétipo do mtgtop8, lista completa, **associação com um deck da sua classificação** (pelo nome ou comparando com listas salvas) e botão para **salvar no deck**. Mostra também o metagame do evento.
@@ -77,6 +89,8 @@ assets/config.js  ← URL da planilha (Apps Script)
 data/decks.js     ← os dados
 apps-script/      script da planilha + instruções
 partidas.html     aba Partidas
+organizador.html  aba Torneios (suíço + top cut)
+assets/organizador.js lógica dos torneios
 torneios.html     aba Resultados (mtgtop8)
 assets/decklist.js leitura de listas + Scryfall
 assets/auth.js     login, cadastro e usuários
