@@ -53,11 +53,13 @@ window.Decklist = (function () {
 
   /* ---------- semelhança entre listas (para sugerir o arquétipo) ---------- */
   function vetor(p) { var v = {}; p.main.forEach(function (c) { v[c[1].toLowerCase()] = (v[c[1].toLowerCase()] || 0) + c[0]; }); return v; }
+  // % de cartas do main em comum (soma de min(qtd) ÷ maior total)
   function similaridade(a, b) {
-    var va = vetor(a), vb = vetor(b), dot = 0, na = 0, nb = 0, k;
-    for (k in va) { na += va[k] * va[k]; if (vb[k]) dot += va[k] * vb[k]; }
-    for (k in vb) nb += vb[k] * vb[k];
-    return na && nb ? dot / Math.sqrt(na * nb) : 0;
+    var va = vetor(a), vb = vetor(b), comum = 0, ta = 0, tb = 0, k;
+    for (k in va) { ta += va[k]; if (vb[k]) comum += Math.min(va[k], vb[k]); }
+    for (k in vb) tb += vb[k];
+    var t = Math.max(ta, tb);
+    return t ? comum / t : 0;
   }
 
   /* ---------- Scryfall ---------- */

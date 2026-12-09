@@ -446,7 +446,9 @@ var SYNC = {
   paginas: 2,        // páginas do mtgtop8 lidas a cada execução (20 eventos cada)
   maxEventos: 15,    // eventos novos processados por execução
   topAte: 8,         // salva só até o 8º lugar
-  similaridade: 0.55 // mínimo para decidir entre decks do mesmo arquétipo
+  // CONFIRMAÇÃO: % mínimo de cartas do main iguais a uma lista já salva do deck
+  // para classificar pela comparação (ex.: 0.80 = 48 de 60 cartas iguais)
+  confirmacao: 0.80
 };
 
 function norm_(s) {
@@ -470,11 +472,13 @@ function lerTexto_(txt) { // "4 Carta" ... "Sideboard" ... -> vetor do main
   });
   return v;
 }
-function cosseno_(a, b) {
-  var dot = 0, na = 0, nb = 0, k;
-  for (k in a) { na += a[k] * a[k]; if (b[k]) dot += a[k] * b[k]; }
-  for (k in b) nb += b[k] * b[k];
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+/** % de cartas do main em comum: soma de min(qtd) ÷ maior total (60 de 60 = 1) */
+function coincidencia_(a, b) {
+  var comum = 0, ta = 0, tb = 0, k;
+  for (k in a) { ta += a[k]; if (b[k]) comum += Math.min(a[k], b[k]); }
+  for (k in b) tb += b[k];
+  var t = Math.max(ta, tb);
+  return t ? comum / t : 0;
 }
 function textoLista_(main, side) {
   var t = main.map(function (c) { return c[0] + ' ' + c[1]; }).join('\n');
@@ -496,7 +500,7 @@ function mapaClassificacao_() {
     var id = String(l.deck_id);
     (refs[id] = refs[id] || []).push(lerTexto_(l.lista));
   });
-  return { porNome: porNome, porChave: porChave, porArq: porArq, refs: refs };
+  return { porNome: porNome, porChave: porChave, porArq: porArq, refs: refs, todos: decks };
 }
 
 function classificar_(nomeTop8, main, mapa) {
@@ -504,17 +508,18 @@ function classificar_(nomeTop8, main, mapa) {
   if (mapa.porNome[n]) return mapa.porNome[n];
   if (mapa.porChave[chaveNome_(nomeTop8)]) return mapa.porChave[chaveNome_(nomeTop8)];
   var grupo = mapa.porArq[n];
-  if (!grupo) return null;
-  if (grupo.length === 1) return grupo[0];
+  if (grupo && grupo.length === 1) return grupo[0];
+  // nome genérico (grupo com vários decks) ou desconhecido: confirma pela lista
+  var candidatos = grupo || mapa.todos;
   var v = {}; main.forEach(function (c) { v[c[1].toLowerCase()] = (v[c[1].toLowerCase()] || 0) + c[0]; });
   var best = null, bestS = 0;
-  grupo.forEach(function (d) {
+  candidatos.forEach(function (d) {
     (mapa.refs[String(d.id)] || []).forEach(function (ref) {
-      var s = cosseno_(v, ref);
+      var s = coincidencia_(v, ref);
       if (s > bestS) { bestS = s; best = d; }
     });
   });
-  return bestS >= SYNC.similaridade ? best : null;
+  return bestS >= SYNC.confirmacao ? best : null;
 }
 
 function sincronizar_() {

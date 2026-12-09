@@ -2,7 +2,7 @@
   "use strict";
 
   var PD = window.PauperDados, DL = window.Decklist;
-  var LIMIAR = 0.55; // semelhança mínima para sugerir um arquétipo
+  var LIMIAR = 0.80; // % mínimo de cartas do main iguais a uma lista salva (igual ao SYNC.confirmacao da planilha)
 
   function $(id) { return document.getElementById(id); }
   var esc = DL.esc;
