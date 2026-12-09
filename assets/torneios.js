@@ -119,7 +119,7 @@
     var max = rows.length ? rows[0][1] : 1, tot = EV.decks.length;
     $("metaBox").innerHTML = '<h3 class="mh">Metagame do evento</h3>' +
       (rows.length ? rows.map(function (r) {
-        return '<div class="wr-row"><span class="wr-name">' + esc(r[0]) + '</span><span class="wr-track"><i style="width:' + (r[1] / max * 100) + '%;background:var(--accent)"></i></span><span class="wr-num"><b>' + r[1] + "</b><small>" + Math.round(r[1] / tot * 100) + "%</small></span></div>";
+        return '<div class="wr-row"><span class="wr-name">' + esc(r[0]) + '</span><span class="wr-track"><i style="width:' + (r[1] / max * 100) + '%;background:var(--bar)"></i></span><span class="wr-num"><b>' + r[1] + "</b><small>" + Math.round(r[1] / tot * 100) + "%</small></span></div>";
       }).join("") : "") +
       (semRef ? '<p class="chart-note">' + plural(semRef, "lista sem arquétipo", "listas sem arquétipo") + ".</p>" : "");
   }

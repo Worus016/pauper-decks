@@ -141,7 +141,7 @@
     if (!rows.length) return '<div class="muted-box">Nenhuma partida para esse filtro ainda.</div>';
     return rows.map(function (r) {
       var seg = ["W", "D", "L"].map(function (k) {
-        var col = k === "W" ? "var(--g)" : k === "L" ? "var(--accent)" : "var(--tc)";
+        var col = k === "W" ? "var(--g)" : k === "L" ? "var(--accent)" : "var(--tie)";
         return r[k] ? '<i style="width:' + (r[k] / r.n * 100) + "%;background:" + col + '" title="' + RES_TXT[k] + ": " + r[k] + '"></i>' : "";
       }).join("");
       var tag = clickAttr ? "button" : "div";

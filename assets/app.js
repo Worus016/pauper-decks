@@ -250,7 +250,7 @@
       return TIERS[a.tier].rank - TIERS[b.tier].rank || b.meta - a.meta || a.nome.localeCompare(b.nome);
     });
     $("tbody").innerHTML = rows.map(function (d) {
-      var winTxt = d.np ? '<b class="' + (d.win >= 0.5 ? "pos" : "neg") + '">' + pct(d.win) + "</b><small>" + d.np + "</small>" : '<span class="nd">—</span>';
+      var winTxt = d.np ? '<b class="' + (d.win >= 0.5 ? "wpos" : "wneg") + '">' + pct(d.win) + "</b><small>" + d.np + "</small>" : '<span class="nd">—</span>';
       return '<tr data-id="' + esc(d.id) + '" tabindex="0"><td class="c-deck"><b>' + highlight(d.nome, term && norm(d.nome).indexOf(term) > -1 ? term : "") + '</b><small class="m-arq">' + esc(d.arq) + " • " + esc(d.tag) + "</small></td>" +
         '<td class="c-arq">' + highlight(d.arq, term && norm(d.arq).indexOf(term) > -1 ? term : "") + "</td><td>" + badgeHTML(d.tier) + '</td><td class="c-cor"><span class="pips">' + d.cores.map(dotHTML).join("") + '</span></td><td class="c-est">' + esc(d.tag) + "</td>" +
         '<td class="num">' + (d.nListas || '<span class="nd">0</span>') + '</td><td class="num">' + (d.n30 ? "<b>" + pct(d.meta) + "</b>" : '<span class="nd">—</span>') + '</td><td class="num">' + winTxt + "</td></tr>";

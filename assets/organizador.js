@@ -51,24 +51,30 @@
 
   function lista() {
     T = null;
-    app.innerHTML = '<section class="section"><div class="sec-head"><h2>Torneios</h2><button class="btn sm" type="button" id="novoBtn">+ Criar torneio</button></div><div id="torLista"><p class="muted-box">Carregando…</p></div></section>';
+    document.body.classList.remove("det");
+    app.innerHTML = '<section class="kpirow" id="torKpis"></section><div class="actions" style="margin:6px 0 4px"><button class="btn" type="button" id="novoBtn">+ Criar torneio</button></div><div id="torLista"><p class="muted-box">Carregando…</p></div>';
     $("novoBtn").addEventListener("click", formCriar);
     PD.enviar({ action: "torListar" }).then(function (r) {
       var grupos = [["Acontecendo agora", ["andamento", "top"]], ["Inscrições abertas", ["inscricoes"]], ["Encerrados", ["encerrado"]]];
+      var conta = function (sts) { return r.torneios.filter(function (t) { return sts.indexOf(t.status) > -1; }).length; };
+      var meus = r.torneios.filter(function (t) { return t.inscrito; }).length;
+      $("torKpis").innerHTML = [[conta(["andamento", "top"]), "acontecendo agora"], [conta(["inscricoes"]), "com inscrições abertas"], [conta(["encerrado"]), "encerrados"], [meus, "com você inscrito"]]
+        .map(function (k) { return '<div class="kpi2"><b>' + k[0] + "</b><span>" + k[1] + "</span></div>"; }).join("");
       var html = grupos.map(function (g) {
         var ts = r.torneios.filter(function (t) { return g[1].indexOf(t.status) > -1; });
         if (!ts.length) return "";
-        return '<h3 class="mh" style="margin-top:18px">' + g[0] + '</h3><ul class="evlist torlist">' + ts.map(function (t) {
+        return '<article class="panel" style="margin-top:12px"><header><h2>' + g[0] + " <span>" + ts.length + '</span></h2></header><ul class="evlist torlist">' + ts.map(function (t) {
           var info = t.status === "andamento" ? "Rodada " + t.rodada + " de " + t.rodadas : t.status === "top" ? "Top cut" : plural(t.jogadores, "jogador", "jogadores");
           return '<li><a class="evitem" href="#t=' + esc(t.id) + '"><span class="evtag ' + t.status + '">' + STATUS[t.status] + '</span><span class="evname">' + esc(t.nome) +
             '<small class="evloc">' + info + " • org. " + esc(t.criador) + (t.inscrito ? " • ✓ inscrito" : "") + '</small></span><span class="evdate">' + fmtDate(t.data) + "</span></a></li>";
-        }).join("") + "</ul>";
+        }).join("") + "</ul></article>";
       }).join("");
-      $("torLista").innerHTML = html || '<div class="muted-box">Nenhum torneio ainda. Crie o primeiro!</div>';
+      $("torLista").innerHTML = html || '<div class="panel" style="margin-top:12px"><p class="vazio">Nenhum torneio ainda. Crie o primeiro!</p></div>';
     }).catch(function (e) { $("torLista").innerHTML = '<div class="muted-box">' + esc(e.message) + "</div>"; });
   }
 
   function formCriar() {
+    document.body.classList.add("det");
     app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Torneios</a></p><div class="sec-head"><h2>Novo torneio</h2></div>' +
       '<form class="chart mform" id="criarForm">' +
       '<div class="field wide"><label for="cNome">Nome</label><input id="cNome" required maxlength="80" placeholder="Ex.: Liga de Pauper — Dezembro"></div>' +
@@ -91,6 +97,7 @@
 
   /* =================== TORNEIO =================== */
   function abrirTorneio(id, silencioso) {
+    document.body.classList.add("det");
     if (!silencioso) app.innerHTML = '<p class="muted-box">Carregando torneio…</p>';
     return PD.enviar({ action: "torVer", id: id }).then(function (t) {
       var mudouRodada = !T || T.id !== t.id || T.rodada !== t.rodada;

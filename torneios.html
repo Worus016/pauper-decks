@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script>try{if(!JSON.parse(localStorage.getItem("pauper_sessao")||"null"))document.documentElement.classList.add("gate")}catch(e){}</script>
-<link rel="stylesheet" href="assets/style.css?v=202612091328">
+<link rel="stylesheet" href="assets/style.css?v=202612091332">
 </head>
 <body>
 <header class="hero">
@@ -23,10 +23,10 @@
       <a href="organizador.html">Torneios</a>
       <a href="torneios.html" aria-current="page">Resultados</a>
     </nav>
-    <div class="hero-grid" style="padding-bottom:18px">
+    <div class="hero-grid compact">
       <div>
-        <h1><span class="thin">Resultados — mtgtop8</span>Eventos &amp; <em>Top 8</em></h1>
-        <p class="lead">Eventos de Pauper do <strong>mtgtop8.com</strong> — presenciais e online, com colocação, jogador e lista. O site associa cada lista a um deck da sua classificação — e você pode <strong>salvar qualquer uma no deck certo</strong> com um toque.</p>
+        <h1><span class="thin">Resultados • mtgtop8</span>Eventos &amp; <em>Top 8</em></h1>
+        <p class="lead">Eventos de Pauper presenciais e online, com colocação, jogador e lista — cada lista ligada a um deck da sua classificação.</p>
       </div>
     </div>
     <div id="banner"></div>
@@ -34,31 +34,32 @@
 </header>
 
 <main class="wrap">
-  <section class="section" aria-labelledby="ev-title">
-    <div class="sec-head"><h2 id="ev-title">Eventos</h2><p id="evSub"></p></div>
-    <div class="chart" style="display:grid;gap:12px">
-      <div class="frow" style="flex-wrap:wrap">
-        <span class="flabel">Tipo</span>
-        <div class="scroller" id="tipoBtns">
-          <button type="button" class="fbtn" data-tipo="all" aria-pressed="true">Todos</button>
-          <button type="button" class="fbtn" data-tipo="online" aria-pressed="false">MTGO</button>
-          <button type="button" class="fbtn" data-tipo="paper" aria-pressed="false">Presencial</button>
-          <button type="button" class="fbtn" data-tipo="br" aria-pressed="false">🇧🇷 Brasil</button>
-        </div>
+  <section class="split">
+    <article class="panel evpanel" aria-labelledby="ev-title">
+      <header><h2 id="ev-title">Eventos <span id="evSub"></span></h2><p>Últimos 2 meses no mtgtop8</p></header>
+      <div class="scroller" id="tipoBtns" style="margin-bottom:10px">
+        <button type="button" class="fbtn" data-tipo="all" aria-pressed="true">Todos</button>
+        <button type="button" class="fbtn" data-tipo="online" aria-pressed="false">MTGO</button>
+        <button type="button" class="fbtn" data-tipo="paper" aria-pressed="false">Presencial</button>
+        <button type="button" class="fbtn" data-tipo="br" aria-pressed="false">🇧🇷 Brasil</button>
       </div>
       <ul class="evlist" id="evList"><li class="muted-box">Carregando…</li></ul>
-      <button type="button" class="fbtn ghost" id="maisBtn" hidden style="justify-self:center">Carregar eventos mais antigos</button>
-    </div>
-  </section>
+      <button type="button" class="fbtn ghost" id="maisBtn" hidden style="margin:10px auto 0;display:flex">Carregar eventos mais antigos</button>
+    </article>
 
-  <section class="section" id="evSec" hidden aria-labelledby="evNome">
-    <div class="sec-head"><h2 id="evNome"></h2><p id="evInfo"></p></div>
-    <div class="chart" id="metaBox"></div>
-    <div class="chart" style="margin-top:14px">
-      <div class="frow" style="margin-bottom:8px;flex-wrap:wrap">
-        <input id="evBusca" type="search" class="evbusca" placeholder="Filtrar por jogador, carta ou arquétipo…" aria-label="Filtrar listas">
-      </div>
-      <ul class="evdecks" id="evDecks"></ul>
+    <div class="evdetail">
+      <section id="evSec" hidden aria-labelledby="evNome">
+        <article class="panel">
+          <header><h2 id="evNome"></h2><p id="evInfo"></p></header>
+          <div id="metaBox"></div>
+        </article>
+        <article class="panel" style="margin-top:12px">
+          <header><h2>Listas</h2><p>Colocação, arquétipo do mtgtop8 e o deck da sua classificação</p></header>
+          <input id="evBusca" type="search" class="evbusca" placeholder="Filtrar por jogador, carta ou arquétipo…" aria-label="Filtrar listas" style="width:100%;margin-bottom:8px">
+          <ul class="evdecks" id="evDecks"></ul>
+        </article>
+      </section>
+      <div class="panel evvazio"><p class="vazio">Escolha um evento na lista para ver o metagame e as listas.</p></div>
     </div>
   </section>
 
@@ -69,11 +70,11 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/config.js?v=202612091328"></script>
-<script src="data/decks.js?v=202612091328"></script>
-<script src="assets/dados.js?v=202612091328"></script>
-<script src="assets/auth.js?v=202612091328"></script>
-<script src="assets/decklist.js?v=202612091328"></script>
-<script src="assets/torneios.js?v=202612091328"></script>
+<script src="assets/config.js?v=202612091332"></script>
+<script src="data/decks.js?v=202612091332"></script>
+<script src="assets/dados.js?v=202612091332"></script>
+<script src="assets/auth.js?v=202612091332"></script>
+<script src="assets/decklist.js?v=202612091332"></script>
+<script src="assets/torneios.js?v=202612091332"></script>
 </body>
 </html>
