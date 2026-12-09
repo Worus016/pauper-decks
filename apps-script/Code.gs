@@ -257,6 +257,20 @@ var ACOES = {
 
   deleteLista: function (b) { apagaComChave_('Listas', b); },
 
+  /** admin: corrige o deck de uma lista (e confirma a classificação) */
+  moverLista: function (b) {
+    admin_(b.senha);
+    var shL = aba_('Listas'), r = linhaDoId_(shL, b.id);
+    if (r < 0) throw new Error('Lista não encontrada');
+    var shD = aba_('Decks'), rd = linhaDoId_(shD, b.deckId);
+    if (rd < 0) throw new Error('Deck não encontrado');
+    var nome = shD.getRange(rd, 3).getValue();
+    shL.getRange(r, 2, 1, 2).setValues([[String(b.deckId), nome]]);
+    var iOr = ABAS.Listas.indexOf('origem') + 1, or = String(shL.getRange(r, iOr).getValue() || '');
+    if (/^mtgtop8/.test(or)) shL.getRange(r, iOr).setValue('mtgtop8');
+    return { deck: nome };
+  },
+
   /* ----- partidas ----- */
   add: function (b) {
     var p = b.partida || {};
@@ -450,7 +464,10 @@ var SYNC = {
   topAte: 8,         // salva só até o 8º lugar
   // CONFIRMAÇÃO: % mínimo de cartas do main iguais a uma lista já salva do deck
   // para classificar pela comparação (ex.: 0.80 = 48 de 60 cartas iguais)
-  confirmacao: 0.80
+  confirmacao: 0.80,
+  // true = toda lista entra em algum deck: abaixo do % de confirmação vai para o
+  // deck mais parecido, marcada como estimativa (origem "mtgtop8~62" = 62%)
+  classificarTudo: true
 };
 
 function norm_(s) {
@@ -505,24 +522,41 @@ function mapaClassificacao_() {
   return { porNome: porNome, porChave: porChave, porArq: porArq, refs: refs, todos: decks };
 }
 
+/** -> { deck, conf: true/false, pct } ou null */
 function classificar_(nomeTop8, main, mapa) {
   var n = norm_(nomeTop8);
-  if (mapa.porNome[n]) return mapa.porNome[n];
-  if (mapa.porChave[chaveNome_(nomeTop8)]) return mapa.porChave[chaveNome_(nomeTop8)];
+  if (mapa.porNome[n]) return { deck: mapa.porNome[n], conf: true, pct: 100 };
+  if (mapa.porChave[chaveNome_(nomeTop8)]) return { deck: mapa.porChave[chaveNome_(nomeTop8)], conf: true, pct: 100 };
   var grupo = mapa.porArq[n];
-  if (grupo && grupo.length === 1) return grupo[0];
-  // nome genérico (grupo com vários decks) ou desconhecido: confirma pela lista
-  var candidatos = grupo || mapa.todos;
+  if (grupo && grupo.length === 1) return { deck: grupo[0], conf: true, pct: 100 };
   var v = {}; main.forEach(function (c) { v[c[1].toLowerCase()] = (v[c[1].toLowerCase()] || 0) + c[0]; });
-  var best = null, bestS = 0;
-  candidatos.forEach(function (d) {
-    (mapa.refs[String(d.id)] || []).forEach(function (ref) {
-      var s = coincidencia_(v, ref);
-      if (s > bestS) { bestS = s; best = d; }
+  function melhor(cands) {
+    var best = null, bestS = 0;
+    cands.forEach(function (d) {
+      (mapa.refs[String(d.id)] || []).forEach(function (ref) {
+        var s = coincidencia_(v, ref);
+        if (s > bestS) { bestS = s; best = d; }
+      });
     });
+    return { deck: best, s: bestS };
+  }
+  // nome genérico: primeiro dentro do arquétipo; depois em todos
+  var m = grupo ? melhor(grupo) : { deck: null, s: 0 };
+  if (!m.deck || m.s < SYNC.confirmacao) { var m2 = melhor(mapa.todos); if (m2.s > m.s) m = m2; }
+  if (m.deck && m.s >= SYNC.confirmacao) return { deck: m.deck, conf: true, pct: Math.round(m.s * 100) };
+  if (!SYNC.classificarTudo) return null;
+  // estimativa: deck mais parecido; sem listas de referência, pelo nome
+  if (grupo && (!m.deck || m.s < 0.3)) { var g = melhor(grupo); return { deck: g.deck || grupo[0], conf: false, pct: Math.round(g.s * 100) }; }
+  if (m.deck) return { deck: m.deck, conf: false, pct: Math.round(m.s * 100) };
+  var tk = chaveNome_(nomeTop8).split(' '), bestD = null, bestJ = 0;
+  mapa.todos.forEach(function (d) {
+    var td = chaveNome_(d.deck).split(' '), c = tk.filter(function (t) { return td.indexOf(t) > -1; }).length;
+    var j = c / (tk.length + td.length - c || 1);
+    if (j > bestJ) { bestJ = j; bestD = d; }
   });
-  return bestS >= SYNC.confirmacao ? best : null;
+  return bestD ? { deck: bestD, conf: false, pct: 0 } : null;
 }
+function origem_(cl) { return cl.conf ? 'mtgtop8' : 'mtgtop8~' + cl.pct; }
 
 function sincronizar_() {
   if (aba_('Decks').getLastRow() < 2) importarDoGithub_();
@@ -550,7 +584,8 @@ function sincronizar_() {
   var pendentesEv = eventos.filter(function (e) { return !feitos[String(e.id)]; });
   var mapa = mapaClassificacao_();
   var shL = aba_('Listas'), shP = aba_('Pendentes'), shE = aba_('Eventos');
-  var tot = { encontrados: eventos.length, eventos: 0, salvas: 0, pendentes: 0, falhas: 0, restantes: 0, erro: '' };
+  var reclass = SYNC.classificarTudo ? reclassificarPendentes_(mapa, ignorar) : 0;
+  var tot = { encontrados: eventos.length, eventos: 0, salvas: reclass, pendentes: 0, falhas: 0, restantes: 0, erro: '' };
 
   pendentesEv.forEach(function (ev, i) {
     if ((Date.now() - inicio) / 1000 > SYNC.tempoMax) { tot.restantes++; return; }
@@ -565,12 +600,13 @@ function sincronizar_() {
       var titulo = seguro_(linha_(t.nome, 70) + (dk.pos ? ' — ' + dk.pos + 'º' : ''));
       var texto = seguro_(textoLista_(dk.main, dk.side));
       var jog = seguro_(linha_(dk.jogador, 40));
-      var deck = classificar_(dk.nomeDeck, dk.main, mapa);
-      if (deck) {
-        linhasL.push([Utilities.getUuid().slice(0, 10), deck.id, deck.deck, jog, titulo, texto, dk.link, t.data || ev.data, new Date(), '', 'mtgtop8']);
+      var cl = classificar_(dk.nomeDeck, dk.main, mapa);
+      if (cl && ignorar.indexOf(norm_(dk.nomeDeck)) < 0) {
+        var deck = cl.deck;
+        linhasL.push([Utilities.getUuid().slice(0, 10), deck.id, deck.deck, jog, titulo, texto, dk.link, t.data || ev.data, new Date(), '', origem_(cl)]);
         salvas++;
-        // a lista nova também vira referência para as próximas
-        (mapa.refs[String(deck.id)] = mapa.refs[String(deck.id)] || []).push(lerTexto_(texto));
+        // só listas confirmadas viram referência para as próximas
+        if (cl.conf) (mapa.refs[String(deck.id)] = mapa.refs[String(deck.id)] || []).push(lerTexto_(texto));
       } else if (ignorar.indexOf(norm_(dk.nomeDeck)) < 0) {
         linhasP.push([Utilities.getUuid().slice(0, 10), seguro_(linha_(dk.nomeDeck, 80)), jog, titulo, texto, dk.link, t.data || ev.data]);
         pend++;
@@ -588,6 +624,26 @@ function sincronizar_() {
   tot.resumo = resumo;
   if (tot.salvas) log_('mtgtop8: ' + tot.salvas + ' listas salvas automaticamente (' + tot.eventos + ' eventos).');
   return tot;
+}
+
+/** Tenta classificar o que ficou em Pendentes (usado com classificarTudo). */
+function reclassificarPendentes_(mapa, ignorar) {
+  var sh = aba_('Pendentes'), vals = sh.getDataRange().getValues(), mover = [], apagar = [];
+  for (var r = vals.length - 1; r >= 1; r--) {
+    if (ignorar.indexOf(norm_(vals[r][1])) > -1) continue;
+    var main = [], side = false;
+    String(vals[r][4]).split(/\r?\n/).forEach(function (l) {
+      if (/^sideboard/i.test(l.trim())) side = true;
+      var m = !side && l.trim().match(/^(\d+)\s+(.+)$/); if (m) main.push([Number(m[1]), m[2]]);
+    });
+    var cl = classificar_(vals[r][1], main, mapa);
+    if (!cl) continue;
+    mover.push([Utilities.getUuid().slice(0, 10), cl.deck.id, cl.deck.deck, vals[r][2], vals[r][3], vals[r][4], vals[r][5], dataISO_(vals[r][6]), new Date(), '', origem_(cl)]);
+    apagar.push(r + 1);
+  }
+  if (mover.length) { var shL = aba_('Listas'); shL.getRange(shL.getLastRow() + 1, 1, mover.length, mover[0].length).setValues(mover); }
+  apagar.forEach(function (row) { sh.deleteRow(row); });
+  return mover.length;
 }
 
 /** Aba Decks vazia: copia a lista atual do site (data/decks.js no GitHub). */
@@ -655,7 +711,8 @@ function diagnosticar() {
   if (!lista.length) { Logger.log('Trecho do HTML: ' + html.slice(html.indexOf('event?e='), html.indexOf('event?e=') + 600)); return; }
   var ev = torneio_(lista[0].id);
   Logger.log('Evento ' + ev.nome + ': ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 300));
-  Logger.log('Classificação do 1º: ' + JSON.stringify(classificar_(ev.decks[0].nomeDeck, ev.decks[0].main, mapaClassificacao_())));
+  var cl = classificar_(ev.decks[0].nomeDeck, ev.decks[0].main, mapaClassificacao_());
+  Logger.log('Classificação do 1º (' + ev.decks[0].nomeDeck + '): ' + (cl ? cl.deck.deck + (cl.conf ? ' (confirmada)' : ' (estimativa ' + cl.pct + '%)') : 'nenhuma'));
 }
 
 /** Executada pelo gatilho de tempo. */

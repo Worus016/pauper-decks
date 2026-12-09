@@ -339,3 +339,7 @@ body.admin .deck-name::after{content:"✎";margin-left:6px;color:var(--muted);fo
 .pgrp h3{flex-wrap:wrap}
 .pgrp .saverow{margin-bottom:8px}
 .synclog{flex-basis:100%}
+.orig.est{border-style:dashed;color:var(--t2);border-color:var(--t2)}
+.saverow.mv{margin-top:8px;flex-wrap:wrap}
+.saverow.mv select{font-size:13px;min-height:36px}
+.saverow.mv .fbtn{min-height:36px}

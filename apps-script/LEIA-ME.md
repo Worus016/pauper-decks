@@ -43,7 +43,7 @@ Ela cria um gatilho que, **a cada 3 horas**, lê os eventos novos de Pauper do m
 1. nome do arquétipo no mtgtop8 = nome do deck ou um dos seus **apelidos**;
 2. mesmo nome "normalizado" (ex.: *Mono-Blue Terror* = *Blue Terror*);
 3. nome genérico de arquétipo (ex.: *Affinity*, *Tron*) ou nome desconhecido: compara com as listas já salvas e só classifica se **≥ 80% das cartas do main** forem iguais (parâmetro `SYNC.confirmacao`);
-4. senão, vai para a aba **Pendentes** — no site (modo edição → *listas pendentes*) você associa uma vez e o nome vira apelido.
+4. abaixo de 80%: com `SYNC.classificarTudo = true` (padrão), entra no **deck mais parecido** marcada como estimativa (etiqueta laranja *mtgtop8 · 62%* no site). No modo edição, cada lista tem **Mover** e **✓ Está certo**. Com `classificarTudo = false`, vai para **Pendentes**.
 
 Busca os eventos dos **últimos 30 dias** (`SYNC.dias`). Cada execução trabalha por até ~4,5 minutos; o que sobrar entra na próxima.
 Se nada estiver sendo salvo, rode a função **diagnosticar** e veja o log. No site, o botão **↻ Buscar no mtgtop8** roda na hora.

@@ -279,12 +279,13 @@
 
   function listaHTML(l) {
     var podeApagar = admin || PD.chaveDe(l.id);
-    var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ") + (l.origem === "mtgtop8" ? ' • <span class="orig">mtgtop8</span>' : "");
+    var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ") + (/^mtgtop8~/.test(l.origem || "") ? ' • <span class="orig est" title="Classificação estimada: ' + l.origem.split("~")[1] + '% das cartas iguais à lista mais parecida">mtgtop8 · ' + l.origem.split("~")[1] + "%</span>" : l.origem === "mtgtop8" ? ' • <span class="orig">mtgtop8</span>' : "");
     return '<li class="lista"><div class="lhead"><div><b>' + esc(l.titulo || "Lista") + '</b><span class="meta">' + meta + '</span></div><div class="lact">' +
       (l.lista ? '<button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
       (l.link ? '<a class="del" href="' + esc(l.link) + '" target="_blank" rel="noopener">Link ↗</a>' : "") +
       (podeApagar ? '<button type="button" class="del" data-dellista="' + esc(l.id) + '">Apagar</button>' : "") +
-      "</div></div>" + (l.lista ? listaCorpo(l.lista) : "") + "</li>";
+      "</div></div>" + (l.lista ? listaCorpo(l.lista) : "") +
+      (admin ? '<div class="saverow mv"><select data-mvsel="' + esc(l.id) + '"><option value="" selected disabled>Mover para outro deck…</option>' + ARCH.map(function (a) { return '<optgroup label="' + esc(a.nome) + '">' + a.decks.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.nome) + "</option>"; }).join("") + "</optgroup>"; }).join("") + '</select><button type="button" class="fbtn" data-mv="' + esc(l.id) + '">Mover</button>' + (/^mtgtop8~/.test(l.origem || "") ? '<button type="button" class="fbtn" data-ok="' + esc(l.id) + '">✓ Está certo</button>' : "") + "</div>" : "") + "</li>";
   }
 
   function listaCorpo(txt) {
@@ -363,6 +364,18 @@
   function ligarListas(d) {
     $("listas").addEventListener("click", function (e) {
       if (e.target.id === "maisListas") { $("listas").innerHTML = listasDe(d).map(listaHTML).join(""); return; }
+      var mv = e.target.closest("[data-mv]"), ok = e.target.closest("[data-ok]");
+      if (mv || ok) {
+        var lid = (mv || ok).dataset.mv || ok.dataset.ok;
+        var destino = mv ? $("listas").querySelector('[data-mvsel="' + lid + '"]').value : d.id;
+        if (!destino) { toast("Escolha o deck"); return; }
+        (mv || ok).disabled = true;
+        PD.enviar({ action: "moverLista", senha: PD.senha(), id: lid, deckId: destino }).then(function (r) {
+          toast(mv ? "Lista movida para " + r.deck : "Classificação confirmada");
+          return recarregar().then(function () { abrirDeck(d.id); });
+        }).catch(function (err) { toast("Erro: " + err.message); (mv || ok).disabled = false; });
+        return;
+      }
       var c = e.target.closest("[data-copy]"), x = e.target.closest("[data-dellista]");
       if (c) {
         var l = D.listas.find(function (i) { return String(i.id) === c.dataset.copy; });
