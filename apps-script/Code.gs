@@ -518,7 +518,7 @@ function classificar_(nomeTop8, main, mapa) {
 }
 
 function sincronizar_() {
-  if (aba_('Decks').getLastRow() < 2) throw new Error('Importe os decks para a planilha antes de sincronizar');
+  if (aba_('Decks').getLastRow() < 2) importarDoGithub_();
   var props = PropertiesService.getScriptProperties();
   var ignorar = JSON.parse(props.getProperty('IGNORAR') || '[]');
   var feitos = {};
@@ -567,6 +567,28 @@ function sincronizar_() {
   props.setProperty('ULTIMA_SYNC', Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm"));
   if (tot.salvas) log_('mtgtop8: ' + tot.salvas + ' listas salvas automaticamente (' + tot.eventos + ' eventos).');
   return tot;
+}
+
+/** Aba Decks vazia: copia a lista atual do site (data/decks.js no GitHub). */
+var GITHUB_DECKS = 'https://raw.githubusercontent.com/Worus016/pauper-decks/main/data/decks.js';
+function importarDoGithub_() {
+  var r = UrlFetchApp.fetch(GITHUB_DECKS, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Não consegui ler data/decks.js do GitHub (' + r.getResponseCode() + '). Importe pelo site: Editar → Importar decks');
+  var win = {};
+  new Function('window', r.getContentText())(win);
+  var decks = [];
+  win.PAUPER.arquetipos.forEach(function (a) {
+    a.decks.forEach(function (d) { decks.push({ arquetipo: a.nome, deck: d.nome, cores: d.cores, tier: d.tier, tag: d.tag }); });
+  });
+  var sh = aba_('Decks'), agora = new Date();
+  var linhas = decks.map(function (d, i) {
+    var o = deckLimpo_(d);
+    return [Utilities.getUuid().slice(0, 8), o.arquetipo, o.deck, o.cores, o.tier, o.tag, i + 1, agora, ''];
+  });
+  sh.getRange(2, 1, linhas.length, linhas[0].length).setValues(linhas);
+  log_('Lista inicial importada do GitHub: ' + linhas.length + ' decks.');
+  marcaAtualizacao_();
+  Logger.log('Aba Decks estava vazia: ' + linhas.length + ' decks importados do GitHub.');
 }
 
 /** Move as pendentes de um arquétipo do mtgtop8 para um deck (ou apaga, se deckId vazio). */
