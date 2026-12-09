@@ -200,7 +200,7 @@ var ACOES = {
   },
 
   /* ----- sincronização mtgtop8 ----- */
-  sync: function (b) { admin_(b.senha); return sincronizar_(); },
+  sync: function (b) { admin_(b.senha); return b.reprocessar ? reprocessar_() : sincronizar_(); },
 
   associar: function (b) {
     admin_(b.senha);
@@ -388,23 +388,34 @@ function torneio_(id) {
     var antes = html.slice(i ? achados[i - 1].fim : Math.max(0, a.ini - 800), a.ini);
     var depois = html.slice(a.fim, i + 1 < achados.length ? achados[i + 1].ini : a.fim + 1500);
     var jog = depois.match(/<a[^>]*player=[^>]*>([\s\S]*?)<\/a>/i);
-    if (!jog) return;
+    var nomeJog = jog ? semTags_(jog[1]) : semTags_(depois.slice(0, 300)).split(/\s{2,}|\|/)[0].slice(0, 40);
     var ranks = antes.match(/>\s*(\d{1,3}(?:-\d{1,3})?)\s*</g);
     var pos = ranks ? ranks[ranks.length - 1].replace(/[<>\s]/g, '') : '';
     vistos[a.d] = 1;
-    decks.push({ d: a.d, nomeDeck: a.nome, jogador: semTags_(jog[1]), pos: pos });
+    decks.push({ d: a.d, nomeDeck: a.nome, jogador: nomeJog || '?', pos: pos });
   });
   if (!decks.length) throw new Error('Não encontrei as listas neste evento (o mtgtop8 pode ter mudado)');
 
   // baixa as listas no formato MTGO, todas de uma vez
-  var reqs = decks.map(function (d) { return { url: TOP8 + 'mtgo?d=' + d.d, muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0 (pauper-decks site)' } }; });
-  var resps = UrlFetchApp.fetchAll(reqs);
+  function arq(d) { return ('Pauper_' + d.nomeDeck + '_by_' + d.jogador).replace(/[^A-Za-z0-9_]+/g, '_'); }
+  function req(tipo, d) { return { url: TOP8 + tipo + '?d=' + d.d + '&f=' + encodeURIComponent(arq(d)), muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0 (pauper-decks site)' } }; }
+  var resps = UrlFetchApp.fetchAll(decks.map(function (d) { return req('mtgo', d); }));
+  var falt = [];
   decks.forEach(function (d, i) {
     var txt = resps[i].getResponseCode() === 200 ? textoDe_(resps[i]) : '';
     var l = lerLista_(txt);
     d.main = l.main; d.side = l.side;
     d.link = TOP8 + 'event?e=' + id + '&d=' + d.d + '&f=PAU';
+    if (!d.main.length) falt.push(d);
   });
+  // plano B: formato .dec ("4 [SET] Carta" / "SB: ...")
+  if (falt.length) {
+    var r2 = UrlFetchApp.fetchAll(falt.map(function (d) { return req('dec', d); }));
+    falt.forEach(function (d, i) {
+      var l = lerLista_(r2[i].getResponseCode() === 200 ? textoDe_(r2[i]) : '');
+      d.main = l.main; d.side = l.side;
+    });
+  }
 
   var out = {
     id: id,
@@ -425,6 +436,7 @@ function lerLista_(txt) {
   String(txt || '').split(/\r?\n/).forEach(function (l) {
     l = l.trim();
     if (!l) { if (alvo === main && n >= 40) alvo = side; return; }
+    if (/^\/\//.test(l)) return;
     if (/^sideboard:?$/i.test(l)) { alvo = side; return; }
     var s = l.match(/^SB:\s*(.*)$/i), dest = alvo;
     if (s) { dest = side; l = s[1]; }
@@ -585,7 +597,7 @@ function sincronizar_() {
   var mapa = mapaClassificacao_();
   var shL = aba_('Listas'), shP = aba_('Pendentes'), shE = aba_('Eventos');
   var reclass = SYNC.classificarTudo ? reclassificarPendentes_(mapa, ignorar) : 0;
-  var tot = { encontrados: eventos.length, eventos: 0, salvas: reclass, pendentes: 0, falhas: 0, restantes: 0, erro: '' };
+  var tot = { encontrados: eventos.length, eventos: 0, salvas: reclass, pendentes: 0, falhas: 0, restantes: 0, semLista: 0, erro: '' };
 
   pendentesEv.forEach(function (ev, i) {
     if ((Date.now() - inicio) / 1000 > SYNC.tempoMax) { tot.restantes++; return; }
@@ -595,7 +607,9 @@ function sincronizar_() {
     var salvas = 0, pend = 0;
     var linhasL = [], linhasP = [];
     t.decks.forEach(function (dk) {
-      if (posNum_(dk.pos) > SYNC.topAte || !dk.main.length || links[dk.link]) return;
+      if (posNum_(dk.pos) > SYNC.topAte) return;
+      if (!dk.main.length) { tot.semLista++; return; }
+      if (links[dk.link]) return;
       links[dk.link] = 1;
       var titulo = seguro_(linha_(t.nome, 70) + (dk.pos ? ' — ' + dk.pos + 'º' : ''));
       var texto = seguro_(textoLista_(dk.main, dk.side));
@@ -619,7 +633,7 @@ function sincronizar_() {
   });
   var resumo = Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' — ' + tot.encontrados + ' eventos nos últimos ' + SYNC.dias + ' dias, ' +
     tot.eventos + ' processados agora, ' + tot.salvas + ' listas salvas, ' + tot.pendentes + ' pendentes' +
-    (tot.restantes ? ', ' + tot.restantes + ' ficam para a próxima' : '') + (tot.falhas ? ', ' + tot.falhas + ' com erro (' + tot.erro + ')' : '');
+    (tot.restantes ? ', ' + tot.restantes + ' ficam para a próxima' : '') + (tot.semLista ? ', ' + tot.semLista + ' sem lista para baixar' : '') + (tot.falhas ? ', ' + tot.falhas + ' com erro (' + tot.erro + ')' : '');
   props.setProperty('ULTIMA_SYNC', resumo);
   tot.resumo = resumo;
   if (tot.salvas) log_('mtgtop8: ' + tot.salvas + ' listas salvas automaticamente (' + tot.eventos + ' eventos).');
@@ -713,6 +727,20 @@ function diagnosticar() {
   Logger.log('Evento ' + ev.nome + ': ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 300));
   var cl = classificar_(ev.decks[0].nomeDeck, ev.decks[0].main, mapaClassificacao_());
   Logger.log('Classificação do 1º (' + ev.decks[0].nomeDeck + '): ' + (cl ? cl.deck.deck + (cl.conf ? ' (confirmada)' : ' (estimativa ' + cl.pct + '%)') : 'nenhuma'));
+}
+
+/** Esquece os eventos já lidos e lê de novo os últimos N dias (não duplica listas). */
+function reprocessar_() {
+  var sh = aba_('Eventos');
+  if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+  CacheService.getScriptCache().removeAll([]); // (cache expira sozinho)
+  return sincronizar_();
+}
+/** Rode pelo editor para reler os últimos 30 dias com as regras atuais. */
+function reprocessar() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  try { Logger.log(JSON.stringify(reprocessar_())); } finally { lock.releaseLock(); }
 }
 
 /** Executada pelo gatilho de tempo. */

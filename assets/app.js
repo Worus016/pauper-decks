@@ -119,6 +119,7 @@
       var np = (D.pendentes || []).reduce(function (a, p) { return a + p.qtd; }, 0);
       bar.innerHTML = '<b>Modo edição.</b> Toque em um deck para mudar tier, estilo, cores, arquétipo ou apelidos. <button class="fbtn" type="button" id="newDeckBtn">+ Novo deck</button>' +
         '<button class="fbtn" type="button" id="syncBtn">↻ Buscar no mtgtop8</button>' +
+        '<button class="fbtn" type="button" id="reprocBtn">⟲ Reprocessar 30 dias</button>' +
         (np ? '<button class="fbtn pend" type="button" id="pendBtn">⚠ ' + plural(np, "lista pendente", "listas pendentes") + "</button>" : "") +
         '<span class="hint synclog">' + (D.sync ? "Última busca: " + esc(D.sync) : "Busca automática ainda não rodou") + "</span>";
     }
@@ -449,9 +450,9 @@
   }
 
   /* ---------- mtgtop8: sincronizar e pendentes ---------- */
-  function sincronizar(btn) {
-    btn.disabled = true; btn.textContent = "Buscando… (pode levar 1 min)";
-    PD.enviar({ action: "sync", senha: PD.senha() }).then(function (r) {
+  function sincronizar(btn, reprocessar) {
+    btn.disabled = true; btn.textContent = "Buscando… (até 5 min)";
+    PD.enviar({ action: "sync", senha: PD.senha(), reprocessar: !!reprocessar }).then(function (r) {
       toast(r.eventos ? r.salvas + " listas salvas de " + plural(r.eventos, "evento", "eventos") + (r.pendentes ? ", " + r.pendentes + " pendentes" : "") : r.encontrados ? "Nenhum evento novo" : "Nenhum evento encontrado no mtgtop8");
       return recarregar();
     }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "↻ Buscar no mtgtop8"; });
@@ -537,6 +538,7 @@
       if (e.target.id === "importBtn") importar();
       if (e.target.id === "newDeckBtn") abrirNovoDeck();
       if (e.target.id === "syncBtn") sincronizar(e.target);
+      if (e.target.id === "reprocBtn") { if (armar(e.target, "Toque de novo para reler tudo")) sincronizar(e.target, true); }
       if (e.target.id === "pendBtn") abrirPendentes();
     });
     $("overlay").addEventListener("click", function (e) { if (e.target === this || e.target.closest(".mclose")) fecharModal(); });
