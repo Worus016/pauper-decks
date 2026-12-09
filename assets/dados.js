@@ -62,10 +62,10 @@ window.PauperDados = (function () {
         pendentes: [], sync: ""
       });
     }
-    return fetch(API + "?action=all&t=" + Date.now())
-      .then(function (r) { return r.json(); })
+    // sem login não há o que carregar: a página fica atrás da tela de entrar
+    if (!token()) return new Promise(function () {});
+    return enviar({ action: "carregar" })
       .then(function (j) {
-        if (!j.ok) throw new Error(j.erro || "Falha ao carregar");
         var temDecks = (j.decks || []).length > 0;
         var hist = (j.historico || []).concat(temDecks ? [] : changelogDoArquivo());
         return {
@@ -94,7 +94,16 @@ window.PauperDados = (function () {
     // text/plain evita a checagem CORS (preflight), que o Apps Script não responde
     return fetch(API, { method: "POST", body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
-      .then(function (j) { if (!j.ok) throw new Error(j.erro || "Falha ao salvar"); return j; });
+      .then(function (j) {
+        if (!j.ok) {
+          // sessão expirada/bloqueada: volta para a tela de login
+          if (body.action !== "login" && body.action !== "cadastrar" && /Entre na sua conta|Sessão inválida|sessão expirou|bloqueada|Conta não encontrada/i.test(j.erro || "")) {
+            token(null); if (window.Auth && Auth.portao) Auth.portao();
+          }
+          throw new Error(j.erro || "Falha ao salvar");
+        }
+        return j;
+      });
   }
 
   function local(b) {
@@ -115,11 +124,7 @@ window.PauperDados = (function () {
   /** GET genérico no Apps Script (ex.: {action:"torneios", mes:"2026-12"}) */
   function consultar(params) {
     if (!API) return Promise.reject(new Error("Configure a planilha (assets/config.js) para usar esta função"));
-    var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
-    return fetch(API + "?" + q).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok) throw new Error(j.erro || "Falha na consulta");
-      return j;
-    });
+    return enviar(Object.assign({}, params));
   }
 
   return {

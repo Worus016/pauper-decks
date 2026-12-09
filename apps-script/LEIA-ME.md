@@ -23,6 +23,7 @@ O site tem login com **nick e senha** (botão **Entrar**, no topo). As contas fi
 - Admins veem o botão **✏️ Editar** (classificação dos decks, mtgtop8, pendentes) e podem apagar qualquer registro.
 - Em **👤 seu nick → Gerenciar usuários**: tornar/tirar admin, bloquear/desbloquear e definir uma senha nova para quem esqueceu.
 - Registrar partidas e enviar/salvar listas exige estar logado; a partida fica sempre no nick de quem está logado.
+- **Sem login, nada aparece**: o site mostra só a tela de entrar e a planilha não entrega nenhum dado sem uma sessão válida.
 - A sessão vale 30 dias. Contas bloqueadas perdem o acesso na hora.
 - A antiga propriedade `ADMIN_SENHA` continua aceita pelo script, mas não é mais necessária.
 

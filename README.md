@@ -4,7 +4,7 @@ Infográfico interativo dos decks de **Magic: The Gathering – Pauper**, organi
 
 ## Contas
 
-Botão **Entrar** no topo de todas as páginas: cada jogador cria conta com nick e senha. Logado, registra partidas (no próprio nick) e envia listas, e pode apagar o que enviou de qualquer aparelho. A **primeira conta criada é a administradora**; admins gerenciam usuários e editam a classificação.
+**O site inteiro exige login**: sem conta, aparece só a tela de entrar (e a planilha não entrega dados sem sessão válida). Cada jogador cria conta com nick e senha. Logado, registra partidas (no próprio nick) e envia listas, e pode apagar o que enviou de qualquer aparelho. A **primeira conta criada é a administradora**; admins gerenciam usuários e editam a classificação.
 
 ## Editar pelo site (recomendado)
 

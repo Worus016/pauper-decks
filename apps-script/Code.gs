@@ -111,35 +111,31 @@ function deckLimpo_(d) {
 }
 
 /* ---------------- GET ---------------- */
+/** Leitura aberta foi desligada: tudo exige login (veja a ação "carregar"). */
 function doGet(e) {
-  try {
-    var prm = (e && e.parameter) || {};
-    var acao = prm.action || 'all';
-    if (acao === 'list') return json_({ ok: true, partidas: ler_('Partidas').map(publico_) });
-    if (acao === 'torneios') return json_({ ok: true, torneios: torneios_(prm.cp) });
-    if (acao === 'torneio') return json_({ ok: true, torneio: torneio_(prm.id) });
-    var hist = ler_('Historico');
-    return json_({
-      ok: true,
-      atualizado: PropertiesService.getScriptProperties().getProperty('ATUALIZADO') || '',
-      decks: ler_('Decks').map(publico_),
-      listas: ler_('Listas').map(publico_),
-      partidas: ler_('Partidas').map(publico_),
-      historico: hist.slice(-150),
-      pendentes: resumoPendentes_(),
-      sync: PropertiesService.getScriptProperties().getProperty('ULTIMA_SYNC') || ''
-    });
-  } catch (err) {
-    return json_({ ok: false, erro: String(err.message || err) });
-  }
+  return json_({ ok: false, erro: 'Entre na sua conta para ver o site', login: true });
+}
+
+function dadosDoSite_() {
+  var props = PropertiesService.getScriptProperties();
+  return {
+    atualizado: props.getProperty('ATUALIZADO') || '',
+    decks: ler_('Decks').map(publico_),
+    listas: ler_('Listas').map(publico_),
+    partidas: ler_('Partidas').map(publico_),
+    historico: ler_('Historico').slice(-150),
+    pendentes: resumoPendentes_(),
+    sync: props.getProperty('ULTIMA_SYNC') || ''
+  };
 }
 
 /* ---------------- POST ---------------- */
+var SO_LEITURA = { carregar: 1, torneios: 1, torneio: 1, eu: 1, login: 1 };
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(15000);
     var b = JSON.parse(e.postData.contents);
+    if (!SO_LEITURA[b.action]) lock.waitLock(15000);
     var f = ACOES[b.action];
     if (!f) return json_({ ok: false, erro: 'Ação desconhecida' });
     var r = f(b) || {};
@@ -307,6 +303,11 @@ var ACOES = {
   },
 
   'delete': function (b) { apagaComDono_('Partidas', b); },
+
+  /* ----- leitura (só logado) ----- */
+  carregar: function (b) { var u = usuarioDoToken_(b.token); var d = dadosDoSite_(); d.usuario = publicoUsuario_(u); return d; },
+  torneios: function (b) { usuarioDoToken_(b.token); return { torneios: torneios_(b.cp) }; },
+  torneio: function (b) { usuarioDoToken_(b.token); return { torneio: torneio_(b.id) }; },
 
   /* ----- contas ----- */
   cadastrar: function (b) {

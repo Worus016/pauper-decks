@@ -7,6 +7,9 @@ window.Auth = (function () {
   var PD = window.PauperDados;
   var ouvintes = [];
   var atual = (PD.sessao() || {}).usuario || null;
+  var GATE = PD.temPlanilha; // com a planilha, o site inteiro exige login
+  function bloqueado() { return GATE && !atual; }
+  if (!GATE) document.documentElement.classList.remove("gate");
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function avisar() { renderBotao(); ouvintes.forEach(function (f) { try { f(atual); } catch (e) { /* ignora */ } }); }
@@ -29,6 +32,7 @@ window.Auth = (function () {
   }
   function fechar(motivo) {
     if (ov.hidden) return;
+    if (bloqueado() && motivo !== "ok") return; // a tela de entrar não fecha sem login
     ov.hidden = true; document.body.style.overflow = "";
     if (pendente && motivo !== "ok") { pendente.reject(new Error("cancelado")); pendente = null; }
     if (voltarFoco && voltarFoco.isConnected) voltarFoco.focus();
@@ -36,7 +40,7 @@ window.Auth = (function () {
   ov.addEventListener("click", function (e) { if (e.target === ov || e.target.closest(".mclose")) fechar(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !ov.hidden) { e.stopImmediatePropagation(); fechar(); } }, true);
   function topo(titulo, sub) {
-    return '<div class="mtop" style="--stripe:var(--accent)"><button type="button" class="mclose" aria-label="Fechar">✕</button><span class="num">' + esc(sub || "Conta") + "</span><h2>" + esc(titulo) + "</h2></div>";
+    return '<div class="mtop" style="--stripe:var(--accent)">' + (bloqueado() ? "" : '<button type="button" class="mclose" aria-label="Fechar">✕</button>') + '<span class="num">' + esc(sub || "Conta") + "</span><h2>" + esc(titulo) + "</h2></div>";
   }
 
   /* ---------- entrar / cadastrar ---------- */
@@ -58,7 +62,13 @@ window.Auth = (function () {
       btn.disabled = true; msg.textContent = cad ? "Criando…" : "Entrando…";
       PD.enviar({ action: cad ? "cadastrar" : "login", nick: nick, senha: senha }).then(function (r) {
         PD.token({ token: r.token, usuario: r.usuario }); PD.nick(r.usuario.nick);
+        var eraPortao = document.documentElement.classList.contains("gate");
         atual = r.usuario;
+        if (eraPortao) {
+          try { sessionStorage.setItem("pauper_boasvindas", (cad ? "Conta criada" : "Bem-vindo") + ", " + r.usuario.nick + "!" + (r.usuario.papel === "admin" && cad ? " Você é administrador." : "")); } catch (e2) { /* ok */ }
+          location.reload(); // carrega a página já com o login
+          return;
+        }
         toast((cad ? "Conta criada" : "Bem-vindo") + ", " + r.usuario.nick + "!" + (r.usuario.papel === "admin" && cad ? " Você é administrador." : ""));
         fechar("ok");
         if (pendente) { pendente.resolve(atual); pendente = null; }
@@ -67,7 +77,15 @@ window.Auth = (function () {
     });
   }
 
-  function sair() { PD.token(null); atual = null; avisar(); toast("Você saiu da conta"); }
+  function sair() { PD.token(null); atual = null; if (GATE) { location.reload(); return; } avisar(); toast("Você saiu da conta"); }
+
+  /** Tela de entrar ocupando tudo: sem login, nada do site aparece. */
+  function portao() {
+    atual = null;
+    document.documentElement.classList.add("gate");
+    ov.classList.add("gate");
+    telaEntrar("login", "Decks Pauper");
+  }
 
   /* ---------- menu da conta ---------- */
   function telaConta() {
@@ -145,16 +163,19 @@ window.Auth = (function () {
   }
 
   // confere a sessão guardada (conta pode ter sido bloqueada ou o token expirado)
-  if (atual && PD.temPlanilha) {
+  if (bloqueado()) portao();
+  else if (atual && PD.temPlanilha) {
     PD.enviar({ action: "eu" }).then(function (r) { atual = r.usuario; PD.token({ token: PD.token(), usuario: atual }); avisar(); })
-      .catch(function (err) { if (!/Failed to fetch|NetworkError/i.test(err.message)) { PD.token(null); atual = null; avisar(); } });
+      .catch(function (err) { if (!/Failed to fetch|NetworkError/i.test(err.message)) { PD.token(null); portao(); } });
   }
   renderBotao();
+  try { var bv = sessionStorage.getItem("pauper_boasvindas"); if (bv) { sessionStorage.removeItem("pauper_boasvindas"); setTimeout(function () { toast(bv); }, 300); } } catch (e) { /* ok */ }
 
   return {
     usuario: function () { return atual; },
     admin: function () { return !!atual && atual.papel === "admin"; },
     exigir: exigir,
+    portao: portao,
     entrar: function () { telaEntrar("login"); },
     sair: sair,
     aoMudar: function (f) { ouvintes.push(f); }
