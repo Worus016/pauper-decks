@@ -78,7 +78,7 @@ As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.
 
 ## Listas automáticas do mtgtop8
 
-A planilha busca sozinha (a cada 3 horas) os eventos de Pauper dos **últimos 365 dias** no mtgtop8 e **salva as listas do Top 8 no deck certo**, usando o nome do arquétipo do mtgtop8, os **apelidos** de cada deck e a comparação com listas já salvas. O que não reconhecer fica em **listas pendentes** (modo edição) para você associar uma vez. Configuração em `apps-script/LEIA-ME.md`.
+A planilha busca sozinha (a cada 3 horas) os eventos de Pauper dos **últimos 365 dias** no mtgtop8 e **salva todas as listas de cada evento no deck certo**, usando o nome do arquétipo do mtgtop8, os **apelidos** de cada deck e a comparação com listas já salvas. O que não reconhecer fica em **listas pendentes** (modo edição) para você associar uma vez. Configuração em `apps-script/LEIA-ME.md`.
 
 ## Cartas (Scryfall)
 

@@ -686,7 +686,7 @@ var SYNC = {
   dias: 365,         // busca eventos dos últimos N dias
   maxPaginas: 150,   // limite de páginas por ano no mtgtop8 (20 eventos cada)
   tempoMax: 270,     // segundos por execução (o Google corta em 360)
-  topAte: 8,         // salva só até o 8º lugar
+  topAte: 9999,      // quantas listas salvar por evento (9999 = todas; 8 = só o Top 8)
   // CONFIRMAÇÃO: % mínimo de cartas do main iguais a uma lista já salva do deck
   // para classificar pela comparação (ex.: 0.80 = 48 de 60 cartas iguais)
   confirmacao: 0.80,

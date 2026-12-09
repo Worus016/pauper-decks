@@ -44,7 +44,7 @@ Se o mtgtop8 mudar o formato das páginas, o log mostra o erro — me mande o te
 
 ## Sincronização automática (mtgtop8 → Listas)
 No editor do Apps Script, escolha a função **instalarSincronizacao** e clique em **Executar** (uma vez só).
-Ela cria um gatilho que, **a cada 3 horas**, lê os eventos novos de Pauper do mtgtop8 e salva as listas **até o 8º lugar** no deck certo:
+Ela cria um gatilho que, **a cada 3 horas**, lê os eventos de Pauper do mtgtop8 e salva **todas as listas de cada evento** no deck certo (para só o Top 8, use `topAte: 8` no bloco `SYNC`):
 
 1. nome do arquétipo no mtgtop8 = nome do deck ou um dos seus **apelidos**;
 2. mesmo nome "normalizado" (ex.: *Mono-Blue Terror* = *Blue Terror*);
