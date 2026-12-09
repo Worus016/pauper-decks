@@ -27,7 +27,7 @@ var ABAS = {
   Eventos: ['id', 'nome', 'data', 'listas', 'salvas', 'pendentes', 'processado_em'],
   Partidas: ['id', 'data', 'jogador', 'deck', 'oponente', 'resultado', 'placar', 'evento', 'registrado_em', 'chave', 'usuario_id'],
   Usuarios: ['id', 'nick', 'hash', 'sal', 'papel', 'status', 'criado_em', 'ultimo_login'],
-  TorEventos: ['id', 'nome', 'data', 'status', 'rodadas', 'top', 'tempo', 'rodada', 'fase', 'inicio_rodada', 'criador_id', 'criador', 'criado_em', 'exportado'],
+  TorEventos: ['id', 'nome', 'data', 'status', 'rodadas', 'top', 'tempo', 'rodada', 'fase', 'inicio_rodada', 'criador_id', 'criador', 'criado_em', 'exportado', 'local'],
   TorInscritos: ['id', 'torneio_id', 'usuario_id', 'nick', 'deck', 'drop', 'criado_em'],
   TorMesas: ['id', 'torneio_id', 'rodada', 'fase', 'mesa', 'j1', 'j2', 'v1', 'v2', 'e', 'status', 'reportado_por', 'atualizado_em'],
   Historico: ['data', 'texto']
@@ -326,6 +326,7 @@ var ACOES = {
   torProxima: function (b) { return torProxima_(usuarioDoToken_(b.token), b); },
   torCronometro: function (b) { return torCronometro_(usuarioDoToken_(b.token), b); },
   torParearManual: function (b) { return torParearManual_(usuarioDoToken_(b.token), b); },
+  torEditar: function (b) { return torEditar_(usuarioDoToken_(b.token), b); },
   torEncerrar: function (b) { return torEncerrar_(usuarioDoToken_(b.token), b); },
   torApagar: function (b) { return torApagar_(usuarioDoToken_(b.token), b); },
 
@@ -1070,7 +1071,7 @@ function torMontaTop_(t, ins, mesas) {
 
 function torResumo_(t, ins, u) {
   var eu = ins.filter(function (i) { return i.usuario_id === u.id; })[0];
-  return { id: t.id, nome: t.nome, data: dataISO_(t.data), status: t.status, rodadas: num_(t.rodadas), top: num_(t.top), tempo: num_(t.tempo),
+  return { id: t.id, nome: t.nome, local: String(t.local || ''), data: dataISO_(t.data), status: t.status, rodadas: num_(t.rodadas), top: num_(t.top), tempo: num_(t.tempo),
     rodada: num_(t.rodada), fase: t.fase, criador: t.criador, jogadores: ins.length, inscrito: !!eu, organizador: torOrganiza_(u, t) };
 }
 
@@ -1107,7 +1108,7 @@ function torCriar_(u, b) {
   var nome = seguro_(linha_(b.nome, 80));
   if (!nome) throw new Error('Dê um nome ao torneio');
   var top = [0, 2, 4, 8].indexOf(num_(b.top)) > -1 ? num_(b.top) : 0;
-  var t = { id: Utilities.getUuid().slice(0, 10), nome: nome, data: dataISO_(b.data), status: 'inscricoes', rodadas: Math.max(0, Math.min(15, num_(b.rodadas))),
+  var t = { id: Utilities.getUuid().slice(0, 10), nome: nome, local: seguro_(linha_(b.local, 80)), data: dataISO_(b.data), status: 'inscricoes', rodadas: Math.max(0, Math.min(15, num_(b.rodadas))),
     top: top, tempo: Math.max(10, Math.min(120, num_(b.tempo) || 50)), rodada: 0, fase: '', inicio_rodada: '', criador_id: u.id, criador: u.nick, criado_em: new Date(), exportado: '' };
   torInsere_('TorEventos', [t]);
   if (b.participar) torInscrever_(u, { id: t.id, deck: b.deck });
@@ -1234,6 +1235,16 @@ function torParearManual_(u, b) {
   return { ok: true };
 }
 
+/** Organizador edita nome, local e data do torneio. */
+function torEditar_(u, b) {
+  var c = torCarrega_(b.id); torExigeOrg_(u, c.t);
+  var campos = {};
+  if (b.nome !== undefined) { var n = seguro_(linha_(b.nome, 80)); if (!n) throw new Error('O nome não pode ficar vazio'); campos.nome = n; }
+  if (b.local !== undefined) campos.local = seguro_(linha_(b.local, 80));
+  if (b.data !== undefined) campos.data = dataISO_(b.data);
+  torAtualiza_('TorEventos', c.t.id, campos);
+}
+
 function torCronometro_(u, b) {
   var c = torCarrega_(b.id); torExigeOrg_(u, c.t);
   var ini = c.t.inicio_rodada || Date.now();
@@ -1256,7 +1267,7 @@ function torEncerrar_(u, b) {
       [[a, o, m.v1, m.v2], [o, a, m.v2, m.v1]].forEach(function (x) {
         var res = x[2] > x[3] ? 'W' : x[2] < x[3] ? 'L' : 'D';
         linhas.push({ id: Utilities.getUuid(), data: dataISO_(t.data), jogador: x[0].nick, deck: x[0].deck, oponente: x[1].deck, resultado: res,
-          placar: x[2] + '-' + x[3], evento: seguro_(linha_('Torneio: ' + t.nome, 40)), registrado_em: new Date(), chave: '', usuario_id: x[0].usuario_id || '' });
+          placar: x[2] + '-' + x[3], evento: seguro_(linha_('Torneio: ' + t.nome + (t.local ? ' @ ' + t.local : ''), 60)), registrado_em: new Date(), chave: '', usuario_id: x[0].usuario_id || '' });
       });
     });
     torInsere_('Partidas', linhas);

@@ -60,7 +60,7 @@ As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.
 
 ## Aba Torneios (estilo Companion)
 
-`organizador.html` — qualquer jogador logado cria um torneio e vira o organizador (admins também gerenciam qualquer torneio).
+`organizador.html` — qualquer jogador logado cria um torneio (nome, **local/loja**, data, tempo, rodadas e top) e vira o organizador (admins também gerenciam qualquer torneio).
 
 - **Inscrição** com o deck que vai jogar (o deck só aparece para os outros depois do fim); o organizador pode adicionar quem não tem conta.
 - **Pareamento suíço** automático: mesma pontuação, sem revanche, bye (vitória 2-0) para o pior colocado que ainda não teve bye. Rodadas automáticas pelo nº de jogadores (ou definidas na criação).

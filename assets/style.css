@@ -574,3 +574,4 @@ body.det #torHero{display:none}
 .vsx{font-family:"IBM Plex Mono",monospace;color:var(--muted)}
 .limpar{font-size:12.5px;margin-top:6px}
 .panel.wide .wr-row{grid-template-columns:minmax(120px,28%) 1fr 120px}
+.torlocal{margin:0 0 4px;font-weight:700;color:var(--gold);font-size:14.5px}

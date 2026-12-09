@@ -23,6 +23,7 @@
   }
 
   var DECKS = [];       // arquétipos para o seletor de deck
+  var LOJAS = [];       // locais já usados (sugestões no campo)
   var T = null;         // torneio aberto
   var aba = "mesa";     // aba do torneio
   var rodadaVista = 0;  // rodada nos pareamentos
@@ -55,6 +56,7 @@
     app.innerHTML = '<section class="kpirow" id="torKpis"></section><div class="actions" style="margin:6px 0 4px"><button class="btn" type="button" id="novoBtn">+ Criar torneio</button></div><div id="torLista"><p class="muted-box">Carregando…</p></div>';
     $("novoBtn").addEventListener("click", formCriar);
     PD.enviar({ action: "torListar" }).then(function (r) {
+      LOJAS = []; r.torneios.forEach(function (t) { if (t.local && LOJAS.indexOf(t.local) < 0) LOJAS.push(t.local); });
       var grupos = [["Acontecendo agora", ["andamento", "top"]], ["Inscrições abertas", ["inscricoes"]], ["Encerrados", ["encerrado"]]];
       var conta = function (sts) { return r.torneios.filter(function (t) { return sts.indexOf(t.status) > -1; }).length; };
       var meus = r.torneios.filter(function (t) { return t.inscrito; }).length;
@@ -66,7 +68,7 @@
         return '<article class="panel" style="margin-top:12px"><header><h2>' + g[0] + " <span>" + ts.length + '</span></h2></header><ul class="evlist torlist">' + ts.map(function (t) {
           var info = t.status === "andamento" ? "Rodada " + t.rodada + " de " + t.rodadas : t.status === "top" ? "Top cut" : plural(t.jogadores, "jogador", "jogadores");
           return '<li><a class="evitem" href="#t=' + esc(t.id) + '"><span class="evtag ' + t.status + '">' + STATUS[t.status] + '</span><span class="evname">' + esc(t.nome) +
-            '<small class="evloc">' + info + " • org. " + esc(t.criador) + (t.inscrito ? " • ✓ inscrito" : "") + '</small></span><span class="evdate">' + fmtDate(t.data) + "</span></a></li>";
+            '<small class="evloc">' + (t.local ? "📍 " + esc(t.local) + " • " : "") + info + " • org. " + esc(t.criador) + (t.inscrito ? " • ✓ inscrito" : "") + '</small></span><span class="evdate">' + fmtDate(t.data) + "</span></a></li>";
         }).join("") + "</ul></article>";
       }).join("");
       $("torLista").innerHTML = html || '<div class="panel" style="margin-top:12px"><p class="vazio">Nenhum torneio ainda. Crie o primeiro!</p></div>';
@@ -78,6 +80,7 @@
     app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Torneios</a></p><div class="sec-head"><h2>Novo torneio</h2></div>' +
       '<form class="chart mform" id="criarForm">' +
       '<div class="field wide"><label for="cNome">Nome</label><input id="cNome" required maxlength="80" placeholder="Ex.: Liga de Pauper — Dezembro"></div>' +
+      '<div class="field wide"><label for="cLocal">Local do evento (loja)</label><input id="cLocal" maxlength="80" list="lojasList" placeholder="Ex.: Citadel Hobby Store — Chapecó" autocomplete="off"><datalist id="lojasList">' + LOJAS.map(function (l) { return '<option value="' + esc(l) + '">'; }).join("") + "</datalist></div>" +
       '<div class="field"><label for="cData">Data</label><input id="cData" type="date" value="' + hoje() + '"></div>' +
       '<div class="field"><label for="cTempo">Tempo por rodada (min)</label><input id="cTempo" type="number" min="10" max="120" value="50"></div>' +
       '<div class="field"><label for="cRod">Rodadas do suíço</label><select id="cRod"><option value="0">Automático (pelo nº de jogadores)</option>' + [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return '<option value="' + n + '">' + n + "</option>"; }).join("") + "</select></div>" +
@@ -89,7 +92,7 @@
     $("criarForm").addEventListener("submit", function (e) {
       e.preventDefault();
       var btn = this.querySelector(".btn"); btn.disabled = true; $("cMsg").textContent = "Criando…";
-      PD.enviar({ action: "torCriar", nome: $("cNome").value, data: $("cData").value, tempo: $("cTempo").value, rodadas: $("cRod").value, top: $("cTop").value, participar: $("cPart").checked, deck: $("cDeck").value })
+      PD.enviar({ action: "torCriar", nome: $("cNome").value, local: $("cLocal").value, data: $("cData").value, tempo: $("cTempo").value, rodadas: $("cRod").value, top: $("cTop").value, participar: $("cPart").checked, deck: $("cDeck").value })
         .then(function (r) { toast("Torneio criado — divulgue o link para os jogadores se inscreverem"); location.hash = "t=" + r.id; })
         .catch(function (err) { $("cMsg").textContent = err.message; btn.disabled = false; });
     });
@@ -128,7 +131,7 @@
     if (t.organizador) abas.push(["org", "Organizar"]);
     if (t.status === "inscricoes" && aba === "pares") aba = "mesa";
     app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Torneios</a></p>' +
-      '<div class="torhead"><div><span class="evtag ' + t.status + '">' + STATUS[t.status] + '</span><h2 class="torname">' + esc(t.nome) + '</h2><p class="hint">' + fmtDate(t.data) + " • org. " + esc(t.criador) + " • " + esc(sub) + "</p></div>" +
+      '<div class="torhead"><div><span class="evtag ' + t.status + '">' + STATUS[t.status] + '</span><h2 class="torname">' + esc(t.nome) + "</h2>" + (t.local ? '<p class="torlocal">📍 ' + esc(t.local) + "</p>" : "") + '<p class="hint">' + fmtDate(t.data) + " • org. " + esc(t.criador) + " • " + esc(sub) + "</p></div>" +
       ((t.status === "andamento" || t.status === "top") ? '<div class="timer" id="timer" aria-live="off"><b>--:--</b><small>' + esc(rodadaNome(t.rodada)) + "</small></div>" : "") + "</div>" +
       '<div class="scroller tabsbar" role="tablist">' + abas.map(function (a) { return '<button type="button" class="fbtn" role="tab" data-aba="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + "</button>"; }).join("") + "</div>" +
       '<div id="painel"></div></section>';
@@ -295,7 +298,7 @@
       return '<div class="hbar" style="cursor:default"><span class="hl">' + c.pos + "º " + esc(c.nick) + '</span><span class="ht"><i class="arq" style="width:' + (c.pts / maxPts * 100) + '%"></i></span><span class="hv"><b>' + c.pts + " pts</b><small>" + c.v + "-" + c.d + "-" + c.e + "</small></span></div>";
     }).join("");
 
-    var html = topo + '<div class="kpirow" style="margin-top:0">' +
+    var html = topo + (t.local ? '<p class="hint" style="margin:0 0 10px">📍 ' + esc(t.local) + " • " + fmtDate(t.data) + "</p>" : "") + '<div class="kpirow" style="margin-top:0">' +
       [[t.inscritos.length, "jogadores"], [rodadasJogadas.length, rodadasJogadas.length === 1 ? "rodada de suíço" : "rodadas de suíço"], [jogadas.filter(function (m) { return m.j2; }).length, "partidas"], [t.top ? "Top " + t.top : "—", "eliminatória"]]
         .map(function (k) { return '<div class="kpi2"><b>' + k[0] + "</b><span>" + k[1] + "</span></div>"; }).join("") + "</div>" +
       '<div class="dash"><article class="panel"><header><h2>Pontuação final</h2><p>Pontos no suíço (vitória 3, empate 1) e V-D-E</p></header>' + classif + "</article>";
@@ -358,7 +361,7 @@
     if (t.status === "inscricoes") {
       var sug = ativos <= 2 ? 1 : ativos <= 4 ? 2 : ativos <= 8 ? 3 : ativos <= 16 ? 4 : ativos <= 32 ? 5 : 6;
       principal = '<button class="btn" type="button" data-acao="torIniciar"' + (t.inscritos.length < 2 ? " disabled" : "") + ">Fechar inscrições e parear a rodada 1</button>";
-      info = plural(t.inscritos.length, "jogador inscrito", "jogadores inscritos") + " • " + (t.rodadas || sug) + " rodadas de suíço" + (t.rodadas ? "" : " (automático)") + (t.top ? " + top " + t.top : "") + " • " + t.tempo + " min por rodada.";
+      info = plural(t.inscritos.length, "jogador inscrito", "jogadores inscritos") + " • " + plural(t.rodadas || sug, "rodada", "rodadas") + " de suíço" + (t.rodadas ? "" : " (automático)") + (t.top ? " + top " + t.top : "") + " • " + t.tempo + " min por rodada.";
     } else if (t.status === "andamento" || t.status === "top") {
       var ultimaSuica = t.status === "andamento" && t.rodada >= t.rodadas;
       var rotulo = t.status === "andamento" ? (ultimaSuica ? (t.top ? "Encerrar o suíço e montar o top " + t.top : "Encerrar o torneio") : "Parear a rodada " + (t.rodada + 1)) : (t.fase === "final" ? "Encerrar o torneio" : "Parear a próxima fase");
@@ -367,11 +370,21 @@
     }
     p.innerHTML = '<div class="chart orgbox"><h3 class="mh">Painel do organizador</h3><p class="hint">' + info + "</p>" + (principal ? '<div class="actions">' + principal + "</div>" : "") +
       ((t.status === "andamento" || t.status === "top") ? '<h3 class="mh" style="margin-top:18px">Cronômetro</h3><div class="actions"><button class="fbtn" type="button" data-tempo="menos5">−5 min</button><button class="fbtn" type="button" data-tempo="mais5">+5 min</button><button class="fbtn" type="button" data-tempo="reiniciar">Reiniciar</button></div>' : "") +
+      '<h3 class="mh" style="margin-top:18px">Dados do torneio</h3><form class="mform" id="edForm"><div class="field wide"><label for="eNome">Nome</label><input id="eNome" maxlength="80" value="' + esc(t.nome) + '"></div>' +
+      '<div class="field"><label for="eLocal">Local do evento (loja)</label><input id="eLocal" maxlength="80" value="' + esc(t.local || "") + '" placeholder="Ex.: Citadel Hobby Store"></div><div class="field"><label for="eData">Data</label><input id="eData" type="date" value="' + esc(t.data) + '"></div>' +
+      '<div class="actions"><button class="btn sm" type="submit">Salvar dados</button></div></form>' +
       '<h3 class="mh" style="margin-top:18px">Compartilhar</h3><div class="actions"><button class="fbtn" type="button" id="linkBtn">🔗 Copiar link do torneio</button></div>' +
       '<h3 class="mh" style="margin-top:18px">Outras ações</h3><div class="actions">' +
       ((t.status === "andamento" || t.status === "top") ? '<button class="fbtn ghost" type="button" data-acao="torEncerrar" data-arma="1">Encerrar agora</button>' : "") +
       '<button class="fbtn ghost danger" type="button" data-acao="torApagar" data-arma="1">Apagar torneio</button></div>' +
       '<p class="hint" style="margin-top:12px">Ao encerrar, as partidas (com o deck de cada jogador) entram na aba <b>Partidas</b>.</p></div>';
+    $("edForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = this.querySelector(".btn"); btn.disabled = true;
+      PD.enviar({ action: "torEditar", id: t.id, nome: $("eNome").value, local: $("eLocal").value, data: $("eData").value })
+        .then(function () { toast("Dados salvos"); return abrirTorneio(t.id, true); })
+        .catch(function (err) { toast(err.message); btn.disabled = false; });
+    });
     p.addEventListener("click", function (e) {
       var b = e.target.closest("[data-acao],[data-tempo],#linkBtn"); if (!b) return;
       if (b.id === "linkBtn") { var url = location.href; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast("Link copiado!"); }, function () { toast(url); }); return; }
