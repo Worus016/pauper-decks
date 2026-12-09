@@ -16,18 +16,22 @@ O GitHub Pages só exibe arquivos; quem **guarda** as partidas é uma planilha G
 
 A aba **Partidas** é criada sozinha na primeira gravação. Você pode corrigir ou apagar linhas direto na planilha.
 
-## Senha de administrador (para editar decks pelo site)
-No Apps Script: **Configurações do projeto** (engrenagem) → **Propriedades do script** → **Adicionar propriedade**
-- Propriedade: `ADMIN_SENHA`
-- Valor: a senha que você quiser
+## Contas e administradores
+O site tem login com **nick e senha** (botão **Entrar**, no topo). As contas ficam na aba **Usuarios** — a senha é guardada só como *hash* (ninguém, nem você, consegue lê-la).
 
-No site, toque em **✏️ Editar**, digite a senha e, na primeira vez, clique em **Importar decks** para copiar a lista atual para a aba **Decks** da planilha. A partir daí os decks vêm da planilha e o `data/decks.js` vira só cópia de segurança.
+- **A primeira conta criada vira administradora.** Crie a sua antes de divulgar o site.
+- Admins veem o botão **✏️ Editar** (classificação dos decks, mtgtop8, pendentes) e podem apagar qualquer registro.
+- Em **👤 seu nick → Gerenciar usuários**: tornar/tirar admin, bloquear/desbloquear e definir uma senha nova para quem esqueceu.
+- Registrar partidas e enviar/salvar listas exige estar logado; a partida fica sempre no nick de quem está logado.
+- A sessão vale 30 dias. Contas bloqueadas perdem o acesso na hora.
+- A antiga propriedade `ADMIN_SENHA` continua aceita pelo script, mas não é mais necessária.
 
 ## Abas da planilha
 - **Decks** – classificação (editável pelo site no modo edição)
 - **Listas** – listas enviadas pelos jogadores
 - **Partidas** – registro de partidas
 - **Historico** – registro automático das mudanças de tier, estilo etc.
+- **Usuarios** – contas do site (não edite a coluna *hash* nem *sal*)
 
 ## Resultados (aba Resultados – mtgtop8)
 A aba **Resultados** lê o mtgtop8.com por meio deste script (o navegador não consegue acessá-lo direto).

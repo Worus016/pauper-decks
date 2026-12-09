@@ -6,7 +6,7 @@
 window.PauperDados = (function () {
   "use strict";
   var API = (window.PARTIDAS_API || "").trim();
-  var K = { partidas: "pauper_partidas_local", listas: "pauper_listas_local", mine: "pauper_minhas", nick: "pauper_jogador", senha: "pauper_admin" };
+  var K = { partidas: "pauper_partidas_local", listas: "pauper_listas_local", mine: "pauper_minhas", nick: "pauper_jogador", senha: "pauper_admin", sessao: "pauper_sessao" };
 
   function store(k, v) {
     try {
@@ -80,7 +80,16 @@ window.PauperDados = (function () {
       });
   }
 
+  function token(v) {
+    try {
+      if (v === undefined) { var x = JSON.parse(localStorage.getItem(K.sessao) || "null"); return x && x.token; }
+      if (v === null) localStorage.removeItem(K.sessao); else localStorage.setItem(K.sessao, JSON.stringify(v));
+    } catch (e) { return null; }
+  }
+  function sessao() { try { return JSON.parse(localStorage.getItem(K.sessao) || "null"); } catch (e) { return null; } }
+
   function enviar(body) {
+    if (!body.token && token()) body.token = token();
     if (!API) return local(body);
     // text/plain evita a checagem CORS (preflight), que o Apps Script não responde
     return fetch(API, { method: "POST", body: JSON.stringify(body) })
@@ -116,6 +125,8 @@ window.PauperDados = (function () {
   return {
     temPlanilha: !!API,
     consultar: consultar,
+    token: token,
+    sessao: sessao,
     carregar: carregar,
     enviar: enviar,
     uid: uid,

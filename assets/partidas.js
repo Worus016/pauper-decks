@@ -80,6 +80,12 @@
   $("form").addEventListener("submit", function (e) {
     e.preventDefault();
     var msg = $("formMsg");
+    // com a planilha, a partida é sempre de quem está logado
+    if (!LOCAL && !Auth.usuario()) {
+      Auth.exigir("Entre para registrar partidas").then(function () { $("form").requestSubmit(); }, function () {});
+      return;
+    }
+    if (!LOCAL) $("fJogador").value = Auth.usuario().nick;
     var jogador = $("fJogador").value.trim().replace(/\s+/g, " ");
     var deck = deckValue("fDeck", "fDeckOutro");
     var oponente = deckValue("fOponente", "fOponenteOutro");
@@ -92,8 +98,9 @@
     var chave = PD.novaChave();
     var partida = { id: PD.uid(), data: $("fData").value || hoje(), jogador: jogador, deck: deck, oponente: oponente, resultado: resultado.res, placar: resultado.placar, evento: $("fEvento").value };
     $("fEnviar").disabled = true; msg.textContent = "Salvando…";
-    apiPost({ action: "add", partida: partida, chave: chave }).then(function () {
+    apiPost({ action: "add", partida: partida, chave: chave }).then(function (r) {
       PD.guardarChave(partida.id, chave);
+      if (!LOCAL) { partida.id = (r && r.id) || partida.id; partida.usuario_id = Auth.usuario().id; }
       PD.nick(jogador); $("fJogador").value = jogador;
       partidas.push(partida);
       // limpa só o que muda de uma partida para outra
@@ -189,7 +196,8 @@
   function renderHist() {
     var list = filtered().slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }).slice(0, 40);
     $("hist").innerHTML = list.length ? list.map(function (p) {
-      var del = PD.chaveDe(p.id) ? '<button class="del" type="button" data-id="' + esc(p.id) + '">Apagar</button>' : "<span></span>";
+      var u = Auth.usuario();
+      var del = (Auth.admin() || (u && String(p.usuario_id || "") === u.id) || PD.chaveDe(p.id)) ? '<button class="del" type="button" data-id="' + esc(p.id) + '">Apagar</button>' : "<span></span>";
       return '<li><span class="res ' + p.resultado + '">' + esc(p.placar || RES_TXT[p.resultado]) + "</span><span><b>" + esc(p.deck) + "</b> x " + esc(p.oponente) + '<span class="meta"><br>' + esc(p.jogador) + " • " + fmtDate(p.data) + " • " + esc(p.evento || "") + "</span></span>" + del + "</li>";
     }).join("") : '<li class="muted-box" style="display:block">Nenhuma partida ainda — registre a primeira acima.</li>';
   }
@@ -253,6 +261,19 @@
   /* ---------- início ---------- */
   $("fData").value = hoje();
   var nick = PD.nick(); if (nick) $("fJogador").value = nick;
+  function contaNoForm() {
+    var u = Auth.usuario();
+    $("fJogador").readOnly = !LOCAL && !!u;
+    $("fJogador").required = LOCAL; // com conta, o nick vem do login
+    if (!LOCAL) {
+      $("fJogador").value = u ? u.nick : "";
+      $("fJogador").placeholder = u ? "" : "Entre para registrar";
+      $("fEnviar").textContent = u ? "Registrar partida" : "Entrar e registrar";
+    }
+    if (partidas.length) renderHist();
+  }
+  Auth.aoMudar(contaNoForm);
+  contaNoForm();
   if (LOCAL) {
     $("banner").innerHTML = '<div class="banner"><b>Modo local:</b> as partidas ficam salvas só neste navegador. Para todos os jogadores verem os mesmos dados, configure a planilha (veja <code>apps-script/LEIA-ME.md</code>).</div>';
   }

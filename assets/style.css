@@ -343,3 +343,12 @@ body.admin .deck-name::after{content:"✎";margin-left:6px;color:var(--muted);fo
 .saverow.mv{margin-top:8px;flex-wrap:wrap}
 .saverow.mv select{font-size:13px;min-height:36px}
 .saverow.mv .fbtn{min-height:36px}
+
+/* ===== CONTA ===== */
+.tabs{align-items:center}
+.tabs-user{margin-left:auto;font:inherit;font-weight:800;font-size:13px;padding:8px 14px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);cursor:pointer;max-width:45vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs-user:not(.on){background:var(--accent);border-color:var(--accent);color:#fff}
+.tabs-user[hidden]{display:none}
+.rs{margin-top:8px}
+input[readonly]{opacity:.75}
+@media(max-width:420px){.tabs a{padding:9px 11px;font-size:13px}}

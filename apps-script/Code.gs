@@ -8,6 +8,7 @@
  *   Historico  – log automático das mudanças nos decks
  *   Eventos    – eventos do mtgtop8 já processados pela sincronização
  *   Pendentes  – listas do mtgtop8 cujo arquétipo ainda não tem deck associado
+ *   Usuarios   – contas do site (senha guardada só como hash; a 1ª conta vira admin)
  *
  * SINCRONIZAÇÃO AUTOMÁTICA: rode uma vez a função instalarSincronizacao
  *
@@ -20,13 +21,14 @@
 
 var ABAS = {
   Decks: ['id', 'arquetipo', 'deck', 'cores', 'tier', 'tag', 'ordem', 'atualizado_em', 'apelidos'],
-  Listas: ['id', 'deck_id', 'deck', 'jogador', 'titulo', 'lista', 'link', 'data', 'registrado_em', 'chave', 'origem'],
+  Listas: ['id', 'deck_id', 'deck', 'jogador', 'titulo', 'lista', 'link', 'data', 'registrado_em', 'chave', 'origem', 'usuario_id'],
   Pendentes: ['id', 'arquetipo_top8', 'jogador', 'titulo', 'lista', 'link', 'data'],
   Eventos: ['id', 'nome', 'data', 'listas', 'salvas', 'pendentes', 'processado_em'],
-  Partidas: ['id', 'data', 'jogador', 'deck', 'oponente', 'resultado', 'placar', 'evento', 'registrado_em', 'chave'],
+  Partidas: ['id', 'data', 'jogador', 'deck', 'oponente', 'resultado', 'placar', 'evento', 'registrado_em', 'chave', 'usuario_id'],
+  Usuarios: ['id', 'nick', 'hash', 'sal', 'papel', 'status', 'criado_em', 'ultimo_login'],
   Historico: ['data', 'texto']
 };
-var OCULTAS = { chave: true, registrado_em: true, atualizado_em: true };
+var OCULTAS = { chave: true, registrado_em: true, atualizado_em: true, hash: true, sal: true };
 var TIERS = { '1': 'Tier 1', '2': 'Tier 2', 'C': 'Competitive', 'R': 'Rogue' };
 var TZ = 'America/Sao_Paulo';
 
@@ -78,10 +80,17 @@ function linhaDoId_(sh, id) {
   for (var r = ids.length - 1; r >= 1; r--) if (String(ids[r][0]) === String(id)) return r + 1;
   return -1;
 }
-function admin_(senha) {
+/** Exige administrador: usuário logado com papel admin (ou a senha antiga ADMIN_SENHA). */
+function admin_(b) {
+  b = b || {};
+  if (b.token) {
+    var u = usuarioDoToken_(b.token);
+    if (u.papel !== 'admin') throw new Error('Só administradores podem fazer isso');
+    return u;
+  }
   var certa = PropertiesService.getScriptProperties().getProperty('ADMIN_SENHA');
-  if (!certa) throw new Error('Senha de admin não configurada na planilha (propriedade ADMIN_SENHA)');
-  if (String(senha || '') !== certa) throw new Error('Senha incorreta');
+  if (certa && b.senha && String(b.senha) === certa) return { id: 'admin', nick: 'admin', papel: 'admin' };
+  throw new Error('Entre com uma conta de administrador');
 }
 function log_(texto) { aba_('Historico').appendRow([hojeISO_(), texto]); }
 function marcaAtualizacao_() { PropertiesService.getScriptProperties().setProperty('ATUALIZADO', hojeISO_()); }
@@ -145,10 +154,10 @@ function doPost(e) {
 
 var ACOES = {
   /* ----- admin ----- */
-  checkSenha: function (b) { admin_(b.senha); },
+  checkSenha: function (b) { admin_(b); },
 
   importDecks: function (b) {
-    admin_(b.senha);
+    admin_(b);
     var sh = aba_('Decks');
     if (sh.getLastRow() > 1) throw new Error('A aba Decks já tem dados');
     var agora = new Date();
@@ -163,7 +172,7 @@ var ACOES = {
   },
 
   saveDeck: function (b) {
-    admin_(b.senha);
+    admin_(b);
     var sh = aba_('Decks');
     var o = deckLimpo_(b.deck || {});
     var id = String((b.deck && b.deck.id) || '');
@@ -189,7 +198,7 @@ var ACOES = {
   },
 
   deleteDeck: function (b) {
-    admin_(b.senha);
+    admin_(b);
     var sh = aba_('Decks');
     var r = linhaDoId_(sh, b.id);
     if (r < 0) throw new Error('Deck não encontrado');
@@ -200,10 +209,10 @@ var ACOES = {
   },
 
   /* ----- sincronização mtgtop8 ----- */
-  sync: function (b) { admin_(b.senha); return b.reprocessar ? reprocessar_() : sincronizar_(); },
+  sync: function (b) { admin_(b); return b.reprocessar ? reprocessar_() : sincronizar_(); },
 
   associar: function (b) {
-    admin_(b.senha);
+    admin_(b);
     var nome = linha_(b.arquetipo_top8, 80);
     if (!nome) throw new Error('Informe o arquétipo do mtgtop8');
     var sh = aba_('Decks'), r = linhaDoId_(sh, b.deckId);
@@ -223,7 +232,7 @@ var ACOES = {
   },
 
   ignorar: function (b) {
-    admin_(b.senha);
+    admin_(b);
     var nome = linha_(b.arquetipo_top8, 80);
     var props = PropertiesService.getScriptProperties();
     var ign = JSON.parse(props.getProperty('IGNORAR') || '[]');
@@ -234,6 +243,7 @@ var ACOES = {
 
   /* ----- listas ----- */
   addLista: function (b) {
+    var u = usuarioDoToken_(b.token);
     var l = b.lista || {};
     var o = {
       id: Utilities.getUuid().slice(0, 10),
@@ -246,8 +256,10 @@ var ACOES = {
       data: dataISO_(l.data),
       registrado_em: new Date(),
       chave: linha_(b.chave, 80),
-      origem: 'site'
+      origem: 'site',
+      usuario_id: u.id
     };
+    if (!o.jogador) o.jogador = u.nick;
     if (!o.deck || !o.jogador) throw new Error('Informe o deck e o jogador');
     if (!o.lista && !o.link) throw new Error('Cole a lista ou um link');
     if (o.link && !/^https?:\/\//i.test(o.link)) throw new Error('O link precisa começar com http');
@@ -255,11 +267,11 @@ var ACOES = {
     return { id: o.id };
   },
 
-  deleteLista: function (b) { apagaComChave_('Listas', b); },
+  deleteLista: function (b) { apagaComDono_('Listas', b); },
 
   /** admin: corrige o deck de uma lista (e confirma a classificação) */
   moverLista: function (b) {
-    admin_(b.senha);
+    admin_(b);
     var shL = aba_('Listas'), r = linhaDoId_(shL, b.id);
     if (r < 0) throw new Error('Lista não encontrada');
     var shD = aba_('Decks'), rd = linhaDoId_(shD, b.deckId);
@@ -273,18 +285,20 @@ var ACOES = {
 
   /* ----- partidas ----- */
   add: function (b) {
+    var u = usuarioDoToken_(b.token);
     var p = b.partida || {};
     var o = {
       id: linha_(p.id, 40) || Utilities.getUuid(),
       data: dataISO_(p.data),
-      jogador: seguro_(linha_(p.jogador, 40)),
+      jogador: seguro_(u.nick), // a partida é sempre de quem está logado
       deck: seguro_(linha_(p.deck, 50)),
       oponente: seguro_(linha_(p.oponente, 50)),
       resultado: linha_(p.resultado, 1),
       placar: linha_(p.placar, 5),
       evento: seguro_(linha_(p.evento, 40)),
       registrado_em: new Date(),
-      chave: linha_(b.chave, 80)
+      chave: linha_(b.chave, 80),
+      usuario_id: u.id
     };
     if (!o.jogador || !o.deck || !o.oponente) throw new Error('Campos obrigatórios faltando');
     if (!{ W: 1, L: 1, D: 1 }[o.resultado]) throw new Error('Resultado inválido');
@@ -292,19 +306,128 @@ var ACOES = {
     return { id: o.id };
   },
 
-  'delete': function (b) { apagaComChave_('Partidas', b); }
+  'delete': function (b) { apagaComDono_('Partidas', b); },
+
+  /* ----- contas ----- */
+  cadastrar: function (b) {
+    var nick = linha_(b.nick, 30), senha = String(b.senha || '');
+    if (!/^[\wÀ-ÿ .\-]{3,30}$/.test(nick)) throw new Error('Nick: 3 a 30 letras, números, espaço, ponto, hífen ou _');
+    if (senha.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres');
+    var sh = aba_('Usuarios'), us = ler_('Usuarios');
+    if (us.some(function (x) { return norm_(x.nick) === norm_(nick); })) throw new Error('Esse nick já tem conta — use Entrar');
+    var sal = Utilities.getUuid(), papel = us.length ? 'jogador' : 'admin'; // a 1ª conta é a do dono
+    var u = { id: Utilities.getUuid().slice(0, 12), nick: seguro_(nick), hash: hashSenha_(senha, sal), sal: sal, papel: papel, status: 'ativo', criado_em: new Date(), ultimo_login: new Date() };
+    sh.appendRow(ABAS.Usuarios.map(function (c) { return u[c]; }));
+    if (papel === 'admin') log_('Primeira conta criada (' + nick + ') — administradora.');
+    return sessao_(u);
+  },
+
+  login: function (b) {
+    var nick = linha_(b.nick, 30), senha = String(b.senha || '');
+    var sh = aba_('Usuarios'), vals = sh.getDataRange().getValues();
+    for (var r = 1; r < vals.length; r++) {
+      var u = linhaUsuario_(vals[r]);
+      if (norm_(u.nick) !== norm_(nick)) continue;
+      if (u.hash !== hashSenha_(senha, u.sal)) break;
+      if (u.status !== 'ativo') throw new Error('Esta conta está bloqueada. Fale com o administrador.');
+      sh.getRange(r + 1, ABAS.Usuarios.indexOf('ultimo_login') + 1).setValue(new Date());
+      return sessao_(u);
+    }
+    Utilities.sleep(600); // dificulta tentativa e erro
+    throw new Error('Nick ou senha incorretos');
+  },
+
+  eu: function (b) { var u = usuarioDoToken_(b.token); return { usuario: publicoUsuario_(u) }; },
+
+  trocarSenha: function (b) {
+    var u = usuarioDoToken_(b.token);
+    if (u.hash !== hashSenha_(String(b.atual || ''), u.sal)) throw new Error('Senha atual incorreta');
+    if (String(b.nova || '').length < 6) throw new Error('A nova senha precisa ter pelo menos 6 caracteres');
+    var sal = Utilities.getUuid();
+    var sh = aba_('Usuarios'), r = linhaDoId_(sh, u.id);
+    sh.getRange(r, 3, 1, 2).setValues([[hashSenha_(String(b.nova), sal), sal]]);
+  },
+
+  usuarios: function (b) {
+    admin_(b);
+    return { usuarios: ler_('Usuarios').map(function (u) { return publicoUsuario_(u, true); }) };
+  },
+
+  setUsuario: function (b) {
+    var eu = admin_(b);
+    var sh = aba_('Usuarios'), r = linhaDoId_(sh, b.id);
+    if (r < 0) throw new Error('Usuário não encontrado');
+    if (String(b.id) === String(eu.id) && (b.papel === 'jogador' || b.status === 'bloqueado')) throw new Error('Você não pode tirar o próprio acesso de admin');
+    if (b.papel) { if (!{ admin: 1, jogador: 1 }[b.papel]) throw new Error('Papel inválido'); sh.getRange(r, ABAS.Usuarios.indexOf('papel') + 1).setValue(b.papel); }
+    if (b.status) { if (!{ ativo: 1, bloqueado: 1 }[b.status]) throw new Error('Status inválido'); sh.getRange(r, ABAS.Usuarios.indexOf('status') + 1).setValue(b.status); }
+    if (b.novaSenha) {
+      if (String(b.novaSenha).length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres');
+      var sal = Utilities.getUuid();
+      sh.getRange(r, 3, 1, 2).setValues([[hashSenha_(String(b.novaSenha), sal), sal]]);
+    }
+  }
 };
 
-/** Apaga uma linha se a chave do aparelho bater — ou se vier a senha de admin. */
-function apagaComChave_(nome, b) {
+/* =====================================================================
+ * CONTAS: senha com hash (HMAC-SHA256 repetido) e token assinado
+ * O token vale 30 dias e é conferido a cada pedido (conta bloqueada
+ * ou rebaixada perde o acesso na hora).
+ * ===================================================================== */
+function segredo_() {
+  var props = PropertiesService.getScriptProperties();
+  var s = props.getProperty('SEGREDO_TOKEN');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('SEGREDO_TOKEN', s); }
+  return s;
+}
+function b64_(bytes) { return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, ''); }
+function hashSenha_(senha, sal) {
+  var h = senha;
+  for (var i = 0; i < 300; i++) h = b64_(Utilities.computeHmacSha256Signature(h, sal + segredoSenha_()));
+  return h;
+}
+function segredoSenha_() { return 'pauper-decks'; } // fixo: trocar invalidaria todas as senhas
+function linhaUsuario_(l) { var o = {}; ABAS.Usuarios.forEach(function (c, i) { o[c] = l[i]; }); o.id = String(o.id); o.nick = String(o.nick); return o; }
+function publicoUsuario_(u, completo) {
+  var o = { id: String(u.id), nick: String(u.nick), papel: u.papel };
+  if (completo) { o.status = u.status; o.criado_em = dataISO_(u.criado_em); o.ultimo_login = u.ultimo_login ? Utilities.formatDate(new Date(u.ultimo_login), TZ, 'dd/MM/yyyy HH:mm') : ''; }
+  return o;
+}
+function sessao_(u) {
+  var corpo = b64_(Utilities.newBlob(JSON.stringify({ u: String(u.id), exp: Date.now() + 30 * 864e5 })).getBytes());
+  var sig = b64_(Utilities.computeHmacSha256Signature(corpo, segredo_()));
+  return { token: corpo + '.' + sig, usuario: publicoUsuario_(u) };
+}
+function usuarioDoToken_(token) {
+  var partes = String(token || '').split('.');
+  if (partes.length !== 2) throw new Error('Entre na sua conta para continuar');
+  var sig = b64_(Utilities.computeHmacSha256Signature(partes[0], segredo_()));
+  if (sig !== partes[1]) throw new Error('Sessão inválida — entre de novo');
+  var dados = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString());
+  if (dados.exp < Date.now()) throw new Error('Sua sessão expirou — entre de novo');
+  var sh = aba_('Usuarios'), r = linhaDoId_(sh, dados.u);
+  if (r < 0) throw new Error('Conta não encontrada');
+  var u = linhaUsuario_(sh.getRange(r, 1, 1, ABAS.Usuarios.length).getValues()[0]);
+  if (u.status !== 'ativo') throw new Error('Esta conta está bloqueada');
+  return u;
+}
+
+/** Apaga se for de quem pediu (conta), se for admin, ou pela chave antiga do aparelho. */
+function apagaComDono_(nome, b) {
   var sh = aba_(nome);
   var r = linhaDoId_(sh, b.id);
   if (r < 0) throw new Error('Registro não encontrado');
-  if (b.senha) admin_(b.senha);
-  else {
-    var iChave = ABAS[nome].indexOf('chave') + 1;
-    if (!b.chave || String(sh.getRange(r, iChave).getValue()) !== String(b.chave)) throw new Error('Sem permissão para apagar');
+  var ok = false;
+  if (b.token) {
+    var u = usuarioDoToken_(b.token);
+    var iU = ABAS[nome].indexOf('usuario_id') + 1;
+    ok = u.papel === 'admin' || String(sh.getRange(r, iU).getValue()) === String(u.id);
   }
+  if (!ok && b.chave) {
+    var iChave = ABAS[nome].indexOf('chave') + 1;
+    ok = String(sh.getRange(r, iChave).getValue()) === String(b.chave);
+  }
+  if (!ok && b.senha) { admin_(b); ok = true; }
+  if (!ok) throw new Error('Você só pode apagar o que você mesmo enviou');
   sh.deleteRow(r);
 }
 

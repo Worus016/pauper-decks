@@ -2,9 +2,13 @@
 
 Infográfico interativo dos decks de **Magic: The Gathering – Pauper**, organizados por arquétipo, tier e estilo.
 
+## Contas
+
+Botão **Entrar** no topo de todas as páginas: cada jogador cria conta com nick e senha. Logado, registra partidas (no próprio nick) e envia listas, e pode apagar o que enviou de qualquer aparelho. A **primeira conta criada é a administradora**; admins gerenciam usuários e editam a classificação.
+
 ## Editar pelo site (recomendado)
 
-Com a planilha configurada, toque em **✏️ Editar** no topo da página de Decks e entre com a senha de administrador. Toque em qualquer deck para mudar tier, estilo, cores, arquétipo ou nome; use **+ Novo deck** para incluir. Cada mudança entra sozinha no *Histórico de mudanças*.
+Entre com uma conta de administrador e toque em **✏️ Editar** no topo da página de Decks. Toque em qualquer deck para mudar tier, estilo, cores, arquétipo ou nome; use **+ Novo deck** para incluir. Cada mudança entra sozinha no *Histórico de mudanças*.
 
 Qualquer jogador pode tocar num deck e **enviar a lista usada** (texto e/ou link).
 
@@ -75,6 +79,7 @@ apps-script/      script da planilha + instruções
 partidas.html     aba Partidas
 torneios.html     aba Resultados (mtgtop8)
 assets/decklist.js leitura de listas + Scryfall
+assets/auth.js     login, cadastro e usuários
 ```
 
 > Ao mudar CSS/JS ou `data/decks.js`, atualize o número `?v=...` nos links de `index.html` e `partidas.html` para que os navegadores baixem a versão nova (evita layout quebrado por cache).

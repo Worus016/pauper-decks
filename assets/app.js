@@ -279,7 +279,8 @@
   }
 
   function listaHTML(l) {
-    var podeApagar = admin || PD.chaveDe(l.id);
+    var u = window.Auth && Auth.usuario();
+    var podeApagar = (Auth.admin && Auth.admin()) || (u && String(l.usuario_id || "") === u.id) || PD.chaveDe(l.id);
     var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ") + (/^mtgtop8~/.test(l.origem || "") ? ' • <span class="orig est" title="Classificação estimada: ' + l.origem.split("~")[1] + '% das cartas iguais à lista mais parecida">mtgtop8 · ' + l.origem.split("~")[1] + "%</span>" : l.origem === "mtgtop8" ? ' • <span class="orig">mtgtop8</span>' : "");
     return '<li class="lista"><div class="lhead"><div><b>' + esc(l.titulo || "Lista") + '</b><span class="meta">' + meta + '</span></div><div class="lact">' +
       (l.lista ? '<button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
@@ -316,7 +317,7 @@
       '<section class="msec"><h3>Listas usadas <span class="n">' + listas.length + '</span></h3><ul class="listas" id="listas">' + (listas.length ? listas.slice(0, 6).map(listaHTML).join("") + (listas.length > 6 ? '<li><button type="button" class="fbtn ghost" id="maisListas">Ver todas as ' + listas.length + " listas</button></li>" : "") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
       '<section class="msec"><details class="addl"' + (listas.length ? "" : " open") + '><summary><h3>+ Enviar uma lista</h3></summary>' +
       '<form class="mform" id="listaForm">' +
-      '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc(PD.nick() || "") + '" placeholder="Seu nick"></div>' +
+      '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc((Auth.usuario() && Auth.usuario().nick) || PD.nick() || "") + '" placeholder="Quem jogou a lista"></div>' +
       '<div class="field"><label for="lTit">Título / evento</label><input id="lTit" maxlength="80" placeholder="Ex.: Liga 5-0, Challenge Top 8"></div>' +
       '<div class="field"><label for="lData">Data</label><input id="lData" type="date" value="' + hoje() + '"></div>' +
       '<div class="field wide"><label for="lTxt">Lista — cole o arquivo do mtgtop8 ou do MTGO</label><textarea id="lTxt" rows="9" maxlength="12000" placeholder="// NAME : Grixis Affinity&#10;// CREATOR : SeuNick&#10;4 [MR] Thoughtcast&#10;4 [SOM] Galvanic Blast&#10;…&#10;SB:  4 [IA] Hydroblast"></textarea>' +
@@ -385,7 +386,7 @@
       if (x) {
         if (!armar(x)) return;
         var id = x.dataset.dellista;
-        PD.enviar({ action: "deleteLista", id: id, chave: PD.chaveDe(id), senha: admin ? PD.senha() : undefined }).then(function () {
+        PD.enviar({ action: "deleteLista", id: id, chave: PD.chaveDe(id) }).then(function () {
           PD.esquecer(id); toast("Lista apagada");
           return recarregar().then(function () { abrirDeck(d.id); });
         }).catch(function (err) { toast("Erro: " + err.message); });
@@ -413,31 +414,17 @@
       var texto = p.main.length ? deckTexto(p) : $("lTxt").value.trim();
       var lista = { deck_id: d.id, deck: d.nome, jogador: $("lJog").value.trim(), titulo: $("lTit").value.trim(), data: $("lData").value || hoje(), lista: texto, link: $("lLink").value.trim() };
       if (!lista.lista && !lista.link) { $("lMsg").textContent = "Cole a lista ou um link."; return; }
-      var btn = this.querySelector(".btn"); btn.disabled = true; $("lMsg").textContent = "Enviando…";
+      var btn = this.querySelector(".btn");
       var chave = PD.novaChave();
-      PD.enviar({ action: "addLista", lista: lista, chave: chave }).then(function (r) {
+      (PD.temPlanilha ? Auth.exigir("Entre para enviar listas") : Promise.resolve()).then(function () {
+        btn.disabled = true; $("lMsg").textContent = "Enviando…";
+        return PD.enviar({ action: "addLista", lista: lista, chave: chave });
+      }).then(function (r) {
         if (r && r.id) PD.guardarChave(r.id, chave);
         PD.nick(lista.jogador);
         toast("Lista enviada!");
         return recarregar().then(function () { abrirDeck(d.id); });
-      }).catch(function (err) { $("lMsg").textContent = err.message; btn.disabled = false; });
-    });
-  }
-
-  function abrirLogin() {
-    var html = '<div class="mtop" style="--stripe:var(--accent)"><button type="button" class="mclose" aria-label="Fechar">✕</button><span class="num">Administração</span><h2>Entrar no modo edição</h2></div>' +
-      '<div class="mbody"><section class="msec"><form class="mform" id="loginForm"><div class="field wide"><label for="aSenha">Senha de administrador</label><input id="aSenha" type="password" required autocomplete="current-password"></div>' +
-      '<div class="actions"><button class="btn" type="submit">Entrar</button><span class="hint" id="aMsg" role="status"></span></div></form>' +
-      '<p class="hint">A senha é definida na planilha (Apps Script → Propriedades do script → ADMIN_SENHA). Fica guardada só até fechar o navegador.</p></section></div>';
-    abrirModal(html, "Entrar no modo edição");
-    $("aSenha").focus();
-    $("loginForm").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var s = $("aSenha").value, btn = this.querySelector(".btn");
-      btn.disabled = true; $("aMsg").textContent = "Verificando…";
-      PD.enviar({ action: "checkSenha", senha: s }).then(function () {
-        PD.senha(s); setAdmin(true); fecharModal(); toast("Modo edição ativado");
-      }).catch(function (err) { $("aMsg").textContent = err.message; btn.disabled = false; });
+      }).catch(function (err) { if (err.message !== "cancelado") $("lMsg").textContent = err.message; btn.disabled = false; });
     });
   }
 
@@ -530,9 +517,14 @@
       else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast("Link copiado!"); });
     });
     $("editBtn").addEventListener("click", function () {
-      if (admin) { PD.senha(null); setAdmin(false); toast("Modo edição desativado"); return; }
-      if (!PD.temPlanilha) { toast("Configure a planilha para editar pelo site"); return; }
-      abrirLogin();
+      if (admin) { setAdmin(false); toast("Modo edição desativado"); return; }
+      if (!Auth.admin()) { toast("Só administradores editam a classificação"); return; }
+      setAdmin(true); toast("Modo edição ativado");
+    });
+    Auth.aoMudar(function () {
+      $("editBtn").hidden = !Auth.admin();
+      if (admin && !Auth.admin()) setAdmin(false);
+      if (D) render();
     });
     $("adminBar").addEventListener("click", function (e) {
       if (e.target.id === "importBtn") importar();
@@ -559,7 +551,7 @@
     return { modo: "erro", decksNaPlanilha: false, atualizado: window.PAUPER.atualizado, arquetipos: window.PAUPER.arquetipos.map(function (a, i) { return { nome: a.nome, decks: a.decks.map(function (d, j) { return { id: "f" + i + "-" + j, nome: d.nome, cores: d.cores, tier: d.tier, tag: d.tag }; }) }; }), listas: [], partidas: [], historico: [] };
   }).then(function (data) {
     build(data);
-    if (PD.senha() && PD.temPlanilha) setAdmin(true);
+    $("editBtn").hidden = !Auth.admin();
     renderAll();
     if (state.deck) { var d = deckPorNome(state.deck); if (d) abrirDeck(d.id); }
   });

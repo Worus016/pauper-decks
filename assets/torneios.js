@@ -170,8 +170,10 @@
     var pos = dk.pos ? posTxt(dk.pos) : "";
     var lista = { deck_id: deck.id, deck: deck.nome, jogador: dk.jogador, titulo: EV.nome + (pos ? " — " + pos : ""), data: EV.data, lista: DL.texto(dk.p), link: dk.link };
     var chave = PD.novaChave();
-    btn.disabled = true; btn.textContent = "Salvando…";
-    PD.enviar({ action: "addLista", lista: lista, chave: chave }).then(function (r) {
+    Auth.exigir("Entre para salvar listas").then(function () {
+      btn.disabled = true; btn.textContent = "Salvando…";
+      return PD.enviar({ action: "addLista", lista: lista, chave: chave });
+    }).then(function (r) {
       if (r && r.id) PD.guardarChave(r.id, chave);
       D.listas.push(Object.assign({ id: r && r.id }, lista));
       montarRefs();
@@ -179,7 +181,7 @@
       EV.decks.forEach(function (x) { x.sug = sugerir(x); });
       toast("Lista salva em " + deck.nome + "!");
       renderEvento();
-    }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "Salvar"; });
+    }).catch(function (err) { if (err.message !== "cancelado") toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "Salvar"; });
   }
 
   /* ---------- eventos ---------- */
