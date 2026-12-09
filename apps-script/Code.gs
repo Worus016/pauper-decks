@@ -24,7 +24,7 @@ var ABAS = {
   Decks: ['id', 'arquetipo', 'deck', 'cores', 'tier', 'tag', 'ordem', 'atualizado_em', 'apelidos'],
   Listas: ['id', 'deck_id', 'deck', 'jogador', 'titulo', 'lista', 'link', 'data', 'registrado_em', 'chave', 'origem', 'usuario_id'],
   Pendentes: ['id', 'arquetipo_top8', 'jogador', 'titulo', 'lista', 'link', 'data'],
-  Eventos: ['id', 'nome', 'data', 'listas', 'salvas', 'pendentes', 'processado_em'],
+  Eventos: ['id', 'nome', 'data', 'listas', 'salvas', 'pendentes', 'processado_em', 'obs'],
   Partidas: ['id', 'data', 'jogador', 'deck', 'oponente', 'resultado', 'placar', 'evento', 'registrado_em', 'chave', 'usuario_id'],
   Usuarios: ['id', 'nick', 'hash', 'sal', 'papel', 'status', 'criado_em', 'ultimo_login'],
   TorEventos: ['id', 'nome', 'data', 'status', 'rodadas', 'top', 'tempo', 'rodada', 'fase', 'inicio_rodada', 'criador_id', 'criador', 'criado_em', 'exportado', 'local'],
@@ -832,12 +832,13 @@ function sincronizar_() {
     if (i) Utilities.sleep(700); // gentil com o mtgtop8
     var t;
     try { t = torneio_(ev.id); } catch (err) { tot.falhas++; tot.erro = ev.nome + ': ' + String(err.message || err); return; } // tenta de novo na próxima execução
-    var salvas = 0, pend = 0;
+    var salvas = 0, pend = 0, sl = 0, rep = 0;
     var linhasL = [], linhasP = [];
-    t.decks.forEach(function (dk) {
-      if (posNum_(dk.pos) > SYNC.topAte) return;
-      if (!dk.main.length) { tot.semLista++; return; }
-      if (links[dk.link]) return;
+    // o mtgtop8 lista do 1º para baixo: vale a ordem da página (o nº da colocação só vai no título)
+    t.decks.forEach(function (dk, ix) {
+      if (ix >= SYNC.topAte) return;
+      if (!dk.main.length) { tot.semLista++; sl++; return; }
+      if (links[dk.link]) { rep++; return; }
       links[dk.link] = 1;
       var titulo = seguro_(linha_(t.nome, 70) + (dk.pos ? ' — ' + dk.pos + 'º' : ''));
       var texto = seguro_(textoLista_(dk.main, dk.side));
@@ -857,7 +858,10 @@ function sincronizar_() {
     comTrava_(function () {
       if (linhasL.length) shL.getRange(shL.getLastRow() + 1, 1, linhasL.length, linhasL[0].length).setValues(linhasL);
       if (linhasP.length) shP.getRange(shP.getLastRow() + 1, 1, linhasP.length, linhasP[0].length).setValues(linhasP);
-      shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date()]);
+      // obs: diagnóstico do evento (colocações lidas, listas vazias, já existentes)
+      var obs = 'pos: ' + t.decks.slice(0, SYNC.topAte).map(function (d) { return d.pos || '?'; }).join(',') +
+        (sl ? ' | sem lista: ' + sl : '') + (rep ? ' | já salvas: ' + rep : '');
+      shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date(), obs]);
     });
     tot.eventos++; tot.salvas += salvas; tot.pendentes += pend;
   }
@@ -954,7 +958,8 @@ function diagnosticar() {
   Logger.log('Eventos lidos na página 1: ' + lista.length + ' — ' + JSON.stringify(lista.slice(0, 3)));
   if (!lista.length) { Logger.log('Trecho do HTML: ' + html.slice(html.indexOf('event?e='), html.indexOf('event?e=') + 600)); return; }
   var ev = torneio_(lista[0].id);
-  Logger.log('Evento ' + ev.nome + ': ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 300));
+  Logger.log('Evento ' + ev.nome + ': ' + ev.decks.length + ' listas.');
+  ev.decks.slice(0, 8).forEach(function (d, i) { Logger.log('  #' + (i + 1) + ' pos="' + d.pos + '" ' + d.nomeDeck + ' (' + d.jogador + ') — main ' + d.main.reduce(function (a, c) { return a + c[0]; }, 0) + ' cartas, side ' + d.side.reduce(function (a, c) { return a + c[0]; }, 0)); });
   var cl = classificar_(ev.decks[0].nomeDeck, ev.decks[0].main, mapaClassificacao_());
   Logger.log('Classificação do 1º (' + ev.decks[0].nomeDeck + '): ' + (cl ? cl.deck.deck + (cl.conf ? ' (confirmada)' : ' (estimativa ' + cl.pct + '%)') : 'nenhuma'));
 }
