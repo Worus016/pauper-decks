@@ -36,6 +36,18 @@ Na primeira implantação depois desta versão, o Google vai pedir uma **autoriz
 Para conferir se a leitura funciona: no editor do Apps Script, escolha a função **testarMtgtop8** e clique em **Executar**; o log mostra os eventos encontrados e o 1º colocado.
 Se o mtgtop8 mudar o formato das páginas, o log mostra o erro — me mande o texto que eu ajusto.
 
+## Sincronização automática (mtgtop8 → Listas)
+No editor do Apps Script, escolha a função **instalarSincronizacao** e clique em **Executar** (uma vez só).
+Ela cria um gatilho que, **a cada 3 horas**, lê os eventos novos de Pauper do mtgtop8 e salva as listas **até o 8º lugar** no deck certo:
+
+1. nome do arquétipo no mtgtop8 = nome do deck ou um dos seus **apelidos**;
+2. mesmo nome "normalizado" (ex.: *Mono-Blue Terror* = *Blue Terror*);
+3. nome genérico de arquétipo (ex.: *Affinity*, *Tron*): compara com as listas já salvas de cada deck daquele arquétipo;
+4. senão, vai para a aba **Pendentes** — no site (modo edição → *listas pendentes*) você associa uma vez e o nome vira apelido.
+
+A primeira execução processa até 15 eventos; o restante entra nas próximas. No site, o botão **↻ Buscar no mtgtop8** roda na hora.
+Para ajustar (quantas posições salvar, quantos eventos por vez), edite o bloco `SYNC` no início da seção de sincronização do `Code.gs`.
+
 ## Se mudar o script depois
 Use **Implantar → Gerenciar implantações → editar (lápis) → Versão: Nova versão**. Assim a URL continua a mesma.
 

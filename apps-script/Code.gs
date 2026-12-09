@@ -6,6 +6,10 @@
  *   Listas     – listas de deck enviadas pelos jogadores
  *   Partidas   – registro de partidas
  *   Historico  – log automático das mudanças nos decks
+ *   Eventos    – eventos do mtgtop8 já processados pela sincronização
+ *   Pendentes  – listas do mtgtop8 cujo arquétipo ainda não tem deck associado
+ *
+ * SINCRONIZAÇÃO AUTOMÁTICA: rode uma vez a função instalarSincronizacao
  *
  * SENHA DE ADMIN: Configurações do projeto (engrenagem) > Propriedades do script >
  *   Adicionar propriedade:  ADMIN_SENHA  =  sua senha
@@ -15,8 +19,10 @@
  */
 
 var ABAS = {
-  Decks: ['id', 'arquetipo', 'deck', 'cores', 'tier', 'tag', 'ordem', 'atualizado_em'],
-  Listas: ['id', 'deck_id', 'deck', 'jogador', 'titulo', 'lista', 'link', 'data', 'registrado_em', 'chave'],
+  Decks: ['id', 'arquetipo', 'deck', 'cores', 'tier', 'tag', 'ordem', 'atualizado_em', 'apelidos'],
+  Listas: ['id', 'deck_id', 'deck', 'jogador', 'titulo', 'lista', 'link', 'data', 'registrado_em', 'chave', 'origem'],
+  Pendentes: ['id', 'arquetipo_top8', 'jogador', 'titulo', 'lista', 'link', 'data'],
+  Eventos: ['id', 'nome', 'data', 'listas', 'salvas', 'pendentes', 'processado_em'],
   Partidas: ['id', 'data', 'jogador', 'deck', 'oponente', 'resultado', 'placar', 'evento', 'registrado_em', 'chave'],
   Historico: ['data', 'texto']
 };
@@ -35,9 +41,17 @@ function aba_(nome) {
     sh.getRange(1, 1, 1, ABAS[nome].length).setFontWeight('bold');
     var iChave = ABAS[nome].indexOf('chave');
     if (iChave > -1) sh.hideColumns(iChave + 1);
+  } else if (!COLS_OK[nome]) {
+    // versões novas do script podem acrescentar colunas no fim
+    var cab = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+    ABAS[nome].forEach(function (c) {
+      if (cab.indexOf(c) < 0) { sh.getRange(1, cab.length + 1).setValue(c).setFontWeight('bold'); cab.push(c); }
+    });
   }
+  COLS_OK[nome] = true;
   return sh;
 }
+var COLS_OK = {};
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function txt_(v, max) { return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max); }
 function linha_(v, max) { return txt_(v, max).replace(/\s+/g, ' '); }
@@ -80,7 +94,8 @@ function deckLimpo_(d) {
     deck: seguro_(linha_(d.deck, 50)),
     cores: cores_(d.cores),
     tier: tier,
-    tag: seguro_(linha_(d.tag, 30)) || 'Midrange'
+    tag: seguro_(linha_(d.tag, 30)) || 'Midrange',
+    apelidos: seguro_(linha_(d.apelidos, 300))
   };
   if (!o.arquetipo || !o.deck) throw new Error('Informe o nome do deck e o arquétipo');
   return o;
@@ -101,7 +116,9 @@ function doGet(e) {
       decks: ler_('Decks').map(publico_),
       listas: ler_('Listas').map(publico_),
       partidas: ler_('Partidas').map(publico_),
-      historico: hist.slice(-150)
+      historico: hist.slice(-150),
+      pendentes: resumoPendentes_(),
+      sync: PropertiesService.getScriptProperties().getProperty('ULTIMA_SYNC') || ''
     });
   } catch (err) {
     return json_({ ok: false, erro: String(err.message || err) });
@@ -137,7 +154,7 @@ var ACOES = {
     var agora = new Date();
     var linhas = (b.decks || []).map(function (d, i) {
       var o = deckLimpo_(d);
-      return [Utilities.getUuid().slice(0, 8), o.arquetipo, o.deck, o.cores, o.tier, o.tag, i + 1, agora];
+      return [Utilities.getUuid().slice(0, 8), o.arquetipo, o.deck, o.cores, o.tier, o.tag, i + 1, agora, o.apelidos];
     });
     if (linhas.length) sh.getRange(2, 1, linhas.length, linhas[0].length).setValues(linhas);
     log_('Lista inicial importada: ' + linhas.length + ' decks.');
@@ -160,11 +177,11 @@ var ACOES = {
       if (antes[5] !== o.tag) mud.push('estilo ' + antes[5] + ' → ' + o.tag);
       if (antes[3] !== o.cores) mud.push('cores ' + antes[3] + ' → ' + o.cores);
       sh.getRange(r, 2, 1, 5).setValues([[o.arquetipo, o.deck, o.cores, o.tier, o.tag]]);
-      sh.getRange(r, 8).setValue(new Date());
+      sh.getRange(r, 8, 1, 2).setValues([[new Date(), o.apelidos]]);
       if (mud.length) log_(o.deck + ': ' + mud.join('; ') + '.');
     } else {
       id = Utilities.getUuid().slice(0, 8);
-      sh.appendRow([id, o.arquetipo, o.deck, o.cores, o.tier, o.tag, sh.getLastRow(), new Date()]);
+      sh.appendRow([id, o.arquetipo, o.deck, o.cores, o.tier, o.tag, sh.getLastRow(), new Date(), o.apelidos]);
       log_('Novo deck: ' + o.deck + ' (' + o.arquetipo + ', ' + TIERS[o.tier] + ').');
     }
     marcaAtualizacao_();
@@ -182,6 +199,39 @@ var ACOES = {
     marcaAtualizacao_();
   },
 
+  /* ----- sincronização mtgtop8 ----- */
+  sync: function (b) { admin_(b.senha); return sincronizar_(); },
+
+  associar: function (b) {
+    admin_(b.senha);
+    var nome = linha_(b.arquetipo_top8, 80);
+    if (!nome) throw new Error('Informe o arquétipo do mtgtop8');
+    var sh = aba_('Decks'), r = linhaDoId_(sh, b.deckId);
+    if (r < 0) throw new Error('Deck não encontrado');
+    var iAp = ABAS.Decks.indexOf('apelidos') + 1;
+    var deckNome = sh.getRange(r, 3).getValue();
+    // nome genérico (= arquétipo com vários decks, ex.: "Tron") não vira apelido fixo
+    var generico = generico_(nome);
+    if (!generico) {
+      var aps = String(sh.getRange(r, iAp).getValue() || '').split(',').map(function (x) { return x.trim(); }).filter(String);
+      if (aps.map(norm_).indexOf(norm_(nome)) < 0) aps.push(nome);
+      sh.getRange(r, iAp).setValue(aps.join(', '));
+    }
+    var n = moverPendentes_(nome, String(b.deckId), deckNome, b.ids);
+    log_('mtgtop8 "' + nome + '" → ' + deckNome + (generico ? ' (' + n + ' listas)' : ' (apelido criado, ' + n + ' listas)') + '.');
+    return { movidas: n, apelido: !generico };
+  },
+
+  ignorar: function (b) {
+    admin_(b.senha);
+    var nome = linha_(b.arquetipo_top8, 80);
+    var props = PropertiesService.getScriptProperties();
+    var ign = JSON.parse(props.getProperty('IGNORAR') || '[]');
+    if (ign.indexOf(norm_(nome)) < 0) ign.push(norm_(nome));
+    props.setProperty('IGNORAR', JSON.stringify(ign));
+    return { removidas: moverPendentes_(nome, null, null) };
+  },
+
   /* ----- listas ----- */
   addLista: function (b) {
     var l = b.lista || {};
@@ -195,7 +245,8 @@ var ACOES = {
       link: linha_(l.link, 300),
       data: dataISO_(l.data),
       registrado_em: new Date(),
-      chave: linha_(b.chave, 80)
+      chave: linha_(b.chave, 80),
+      origem: 'site'
     };
     if (!o.deck || !o.jogador) throw new Error('Informe o deck e o jogador');
     if (!o.lista && !o.link) throw new Error('Cole a lista ou um link');
@@ -378,4 +429,191 @@ function testarMtgtop8() {
     var ev = torneio_(lista[0].id);
     Logger.log(ev.nome + ' — ' + ev.jogadores + ' jogadores, ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 400));
   }
+}
+
+
+/* =====================================================================
+ * SINCRONIZAÇÃO AUTOMÁTICA: mtgtop8 -> aba Listas
+ * Classifica cada lista pelo arquétipo informado no mtgtop8:
+ *   1) nome igual ao de um deck, ou a um dos seus "apelidos"
+ *   2) mesmo nome "normalizado" (ex.: Mono-Blue Terror = Blue Terror)
+ *   3) nome igual a um arquétipo da classificação (ex.: "Affinity"):
+ *      se o arquétipo tem 1 deck, vai para ele; se tem vários, compara a
+ *      lista com as listas já salvas de cada deck
+ *   4) senão, vai para a aba Pendentes (associe pelo site uma vez)
+ * ===================================================================== */
+var SYNC = {
+  paginas: 2,        // páginas do mtgtop8 lidas a cada execução (20 eventos cada)
+  maxEventos: 15,    // eventos novos processados por execução
+  topAte: 8,         // salva só até o 8º lugar
+  similaridade: 0.55 // mínimo para decidir entre decks do mesmo arquétipo
+};
+
+function norm_(s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+}
+var CORES_PAL = { blue: 'u', azul: 'u', red: 'r', black: 'b', white: 'w', green: 'g' };
+function chaveNome_(s) {
+  return norm_(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(function (t) { return t && t !== 'mono' && t !== 'the'; })
+    .map(function (t) { return CORES_PAL[t] || t; }).sort().join(' ');
+}
+function posNum_(p) { var m = String(p || '').match(/\d+/); return m ? Number(m[0]) : 99; }
+
+function lerTexto_(txt) { // "4 Carta" ... "Sideboard" ... -> vetor do main
+  var v = {}, side = false;
+  String(txt || '').split(/\r?\n/).forEach(function (l) {
+    l = l.trim();
+    if (/^sideboard:?$/i.test(l)) { side = true; return; }
+    if (side) return;
+    var m = l.match(/^(\d+)\s+(.+)$/);
+    if (m) v[m[2].toLowerCase()] = (v[m[2].toLowerCase()] || 0) + Number(m[1]);
+  });
+  return v;
+}
+function cosseno_(a, b) {
+  var dot = 0, na = 0, nb = 0, k;
+  for (k in a) { na += a[k] * a[k]; if (b[k]) dot += a[k] * b[k]; }
+  for (k in b) nb += b[k] * b[k];
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+function textoLista_(main, side) {
+  var t = main.map(function (c) { return c[0] + ' ' + c[1]; }).join('\n');
+  if (side && side.length) t += '\n\nSideboard\n' + side.map(function (c) { return c[0] + ' ' + c[1]; }).join('\n');
+  return t;
+}
+
+function mapaClassificacao_() {
+  var decks = ler_('Decks');
+  var porNome = {}, porChave = {}, porArq = {};
+  decks.forEach(function (d) {
+    var nomes = [d.deck].concat(String(d.apelidos || '').split(','));
+    nomes.forEach(function (n) { if (norm_(n)) { porNome[norm_(n)] = d; porChave[chaveNome_(n)] = porChave[chaveNome_(n)] || d; } });
+    var a = norm_(d.arquetipo); (porArq[a] = porArq[a] || []).push(d);
+  });
+  var refs = {};
+  ler_('Listas').forEach(function (l) {
+    if (!l.lista) return;
+    var id = String(l.deck_id);
+    (refs[id] = refs[id] || []).push(lerTexto_(l.lista));
+  });
+  return { porNome: porNome, porChave: porChave, porArq: porArq, refs: refs };
+}
+
+function classificar_(nomeTop8, main, mapa) {
+  var n = norm_(nomeTop8);
+  if (mapa.porNome[n]) return mapa.porNome[n];
+  if (mapa.porChave[chaveNome_(nomeTop8)]) return mapa.porChave[chaveNome_(nomeTop8)];
+  var grupo = mapa.porArq[n];
+  if (!grupo) return null;
+  if (grupo.length === 1) return grupo[0];
+  var v = {}; main.forEach(function (c) { v[c[1].toLowerCase()] = (v[c[1].toLowerCase()] || 0) + c[0]; });
+  var best = null, bestS = 0;
+  grupo.forEach(function (d) {
+    (mapa.refs[String(d.id)] || []).forEach(function (ref) {
+      var s = cosseno_(v, ref);
+      if (s > bestS) { bestS = s; best = d; }
+    });
+  });
+  return bestS >= SYNC.similaridade ? best : null;
+}
+
+function sincronizar_() {
+  if (aba_('Decks').getLastRow() < 2) throw new Error('Importe os decks para a planilha antes de sincronizar');
+  var props = PropertiesService.getScriptProperties();
+  var ignorar = JSON.parse(props.getProperty('IGNORAR') || '[]');
+  var feitos = {};
+  ler_('Eventos').forEach(function (e) { feitos[String(e.id)] = 1; });
+  var links = {};
+  ler_('Listas').forEach(function (l) { if (l.link) links[l.link] = 1; });
+  ler_('Pendentes').forEach(function (l) { if (l.link) links[l.link] = 1; });
+
+  var eventos = [];
+  for (var cp = 1; cp <= SYNC.paginas; cp++) {
+    try { eventos = eventos.concat(torneios_(cp)); } catch (e) { break; }
+  }
+  var novos = eventos.filter(function (e) { return !feitos[String(e.id)]; }).slice(0, SYNC.maxEventos);
+  var mapa = mapaClassificacao_();
+  var shL = aba_('Listas'), shP = aba_('Pendentes'), shE = aba_('Eventos');
+  var tot = { eventos: 0, salvas: 0, pendentes: 0, restantes: Math.max(0, eventos.filter(function (e) { return !feitos[String(e.id)]; }).length - novos.length) };
+
+  novos.forEach(function (ev, i) {
+    if (i) Utilities.sleep(800); // gentil com o mtgtop8
+    var t;
+    try { t = torneio_(ev.id); } catch (err) { return; } // tenta de novo na próxima execução
+    var salvas = 0, pend = 0;
+    var linhasL = [], linhasP = [];
+    t.decks.forEach(function (dk) {
+      if (posNum_(dk.pos) > SYNC.topAte || !dk.main.length || links[dk.link]) return;
+      links[dk.link] = 1;
+      var titulo = seguro_(linha_(t.nome, 70) + (dk.pos ? ' — ' + dk.pos + 'º' : ''));
+      var texto = seguro_(textoLista_(dk.main, dk.side));
+      var jog = seguro_(linha_(dk.jogador, 40));
+      var deck = classificar_(dk.nomeDeck, dk.main, mapa);
+      if (deck) {
+        linhasL.push([Utilities.getUuid().slice(0, 10), deck.id, deck.deck, jog, titulo, texto, dk.link, t.data || ev.data, new Date(), '', 'mtgtop8']);
+        salvas++;
+        // a lista nova também vira referência para as próximas
+        (mapa.refs[String(deck.id)] = mapa.refs[String(deck.id)] || []).push(lerTexto_(texto));
+      } else if (ignorar.indexOf(norm_(dk.nomeDeck)) < 0) {
+        linhasP.push([Utilities.getUuid().slice(0, 10), seguro_(linha_(dk.nomeDeck, 80)), jog, titulo, texto, dk.link, t.data || ev.data]);
+        pend++;
+      }
+    });
+    if (linhasL.length) shL.getRange(shL.getLastRow() + 1, 1, linhasL.length, linhasL[0].length).setValues(linhasL);
+    if (linhasP.length) shP.getRange(shP.getLastRow() + 1, 1, linhasP.length, linhasP[0].length).setValues(linhasP);
+    shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date()]);
+    tot.eventos++; tot.salvas += salvas; tot.pendentes += pend;
+  });
+  props.setProperty('ULTIMA_SYNC', Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm"));
+  if (tot.salvas) log_('mtgtop8: ' + tot.salvas + ' listas salvas automaticamente (' + tot.eventos + ' eventos).');
+  return tot;
+}
+
+/** Move as pendentes de um arquétipo do mtgtop8 para um deck (ou apaga, se deckId vazio). */
+function moverPendentes_(nomeTop8, deckId, deckNome, ids) {
+  var sh = aba_('Pendentes'), vals = sh.getDataRange().getValues(), alvo = norm_(nomeTop8);
+  var soIds = ids && ids.length ? ids.map(String) : null;
+  var mover = [], apagar = [];
+  for (var r = vals.length - 1; r >= 1; r--) {
+    if (norm_(vals[r][1]) !== alvo) continue;
+    if (soIds && soIds.indexOf(String(vals[r][0])) < 0) continue;
+    if (deckId) mover.push([Utilities.getUuid().slice(0, 10), deckId, deckNome, vals[r][2], vals[r][3], vals[r][4], vals[r][5], dataISO_(vals[r][6]), new Date(), '', 'mtgtop8']);
+    apagar.push(r + 1);
+  }
+  if (mover.length) { var shL = aba_('Listas'); shL.getRange(shL.getLastRow() + 1, 1, mover.length, mover[0].length).setValues(mover); }
+  apagar.forEach(function (row) { sh.deleteRow(row); }); // de baixo para cima
+  return apagar.length;
+}
+
+/** true se o nome do mtgtop8 é o nome de um arquétipo com 2+ decks (ex.: "Tron") */
+function generico_(nome) {
+  var n = norm_(nome), c = 0;
+  ler_('Decks').forEach(function (d) { if (norm_(d.arquetipo) === n) c++; });
+  return c > 1;
+}
+
+function resumoPendentes_() {
+  var m = {};
+  ler_('Pendentes').forEach(function (p) {
+    var k = norm_(p.arquetipo_top8);
+    if (!m[k]) m[k] = { nome: p.arquetipo_top8, qtd: 0, generico: generico_(p.arquetipo_top8), listas: [] };
+    m[k].qtd++;
+    if (m[k].listas.length < 30) m[k].listas.push({ id: p.id, jogador: p.jogador, titulo: p.titulo, link: p.link, data: p.data, lista: p.lista });
+  });
+  return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.qtd - a.qtd; });
+}
+
+/** Executada pelo gatilho de tempo. */
+function sincronizar() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  try { Logger.log(JSON.stringify(sincronizar_())); } finally { lock.releaseLock(); }
+}
+
+/** Rode UMA vez pelo editor: cria o gatilho que sincroniza a cada 3 horas. */
+function instalarSincronizacao() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sincronizar') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sincronizar').timeBased().everyHours(3).create();
+  Logger.log('Gatilho criado: sincronizar a cada 3 horas. Rodando a primeira vez agora…');
+  sincronizar();
 }

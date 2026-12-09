@@ -36,7 +36,8 @@
   function porNomeTop8(nome) {
     var alvo = norm(nome), tk = tokens(nome), best = null;
     DECKS.forEach(function (d) {
-      if (norm(d.nome) === alvo) { best = { deck: d.nome, deckId: d.id, s: 1, via: "nome" }; return; }
+      var nomes = [d.nome].concat(String(d.apelidos || "").split(",")).map(norm);
+      if (nomes.indexOf(alvo) > -1) { best = { deck: d.nome, deckId: d.id, s: 1, via: "nome" }; return; }
       if (best && best.s === 1) return;
       var td = tokens(d.nome), comuns = tk.filter(function (t) { return td.indexOf(t) > -1; }).length;
       var j = comuns / (tk.length + td.length - comuns || 1);

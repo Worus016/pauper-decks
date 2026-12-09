@@ -61,7 +61,7 @@
     ARCH = data.arquetipos.map(function (a, i) {
       var decks = a.decks.map(function (d) {
         var tier = TIERS[d.tier] ? d.tier : "C";
-        return { id: d.id, nome: d.nome, cores: sortColors(d.cores).length ? sortColors(d.cores) : ["C"], tier: tier, tag: d.tag, estilos: stylesOf(d.tag), arq: a.nome, arqIdx: i };
+        return { id: d.id, nome: d.nome, cores: sortColors(d.cores).length ? sortColors(d.cores) : ["C"], tier: tier, tag: d.tag, apelidos: d.apelidos || "", estilos: stylesOf(d.tag), arq: a.nome, arqIdx: i };
       });
       var freq = {};
       decks.forEach(function (d) { d.cores.forEach(function (c) { freq[c] = (freq[c] || 0) + 1; }); });
@@ -116,7 +116,11 @@
     if (!D.decksNaPlanilha) {
       bar.innerHTML = '<b>Modo edição.</b> A planilha ainda não tem os decks. Importe a lista atual (' + TOTAL + ' decks) para começar a editar pelo site. <button class="fbtn" type="button" id="importBtn">Importar decks</button>';
     } else {
-      bar.innerHTML = '<b>Modo edição.</b> Toque em um deck para mudar tier, estilo, cores ou arquétipo. <button class="fbtn" type="button" id="newDeckBtn">+ Novo deck</button>';
+      var np = (D.pendentes || []).reduce(function (a, p) { return a + p.qtd; }, 0);
+      bar.innerHTML = '<b>Modo edição.</b> Toque em um deck para mudar tier, estilo, cores, arquétipo ou apelidos. <button class="fbtn" type="button" id="newDeckBtn">+ Novo deck</button>' +
+        '<button class="fbtn" type="button" id="syncBtn">↻ Buscar no mtgtop8</button>' +
+        (np ? '<button class="fbtn pend" type="button" id="pendBtn">⚠ ' + plural(np, "lista pendente", "listas pendentes") + "</button>" : "") +
+        '<span class="hint">' + (D.sync ? "Última busca automática: " + esc(D.sync) : "Busca automática ainda não rodou") + "</span>";
     }
   }
 
@@ -242,6 +246,7 @@
   var lastFocus = null;
   function abrirModal(html, label) {
     lastFocus = document.activeElement;
+    $("modalBox").onclick = null;
     $("modalBox").innerHTML = html;
     $("modalBox").setAttribute("aria-label", label || "");
     $("overlay").hidden = false;
@@ -267,13 +272,14 @@
       '<div class="field"><span class="lbl">Tier</span><div class="seg seg4" id="dTier">' + TIER_ORDER.map(function (t) { return '<button type="button" data-t="' + t + '" aria-pressed="' + (t === tier) + '">' + TIERS[t].label + "</button>"; }).join("") + "</div></div>" +
       '<div class="field"><label for="dTag">Estilo (TAG)</label><select id="dTag">' + tags.map(function (t) { return "<option" + (d && d.tag === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><span class="lbl">Cores</span><div class="colorpick" id="dCores">' + "WUBRGCX".split("").map(function (c) { return '<button type="button" class="fbtn color" data-c="' + c + '" aria-pressed="' + (cores.indexOf(c) > -1) + '" title="' + COLOR_NAME[c] + '">' + dotHTML(c) + "</button>"; }).join("") + "</div></div>" +
+      '<div class="field wide"><label for="dApel">Nomes no mtgtop8 (apelidos, separados por vírgula)</label><input id="dApel" maxlength="300" value="' + esc(d ? d.apelidos : "") + '" placeholder="Ex.: Mono-Blue Terror, Blue Terror"></div>' +
       '<div class="actions"><button class="btn" type="submit">' + (d ? "Salvar alterações" : "Criar deck") + "</button>" + (d ? '<button class="fbtn ghost danger" type="button" id="dDel">Excluir deck</button>' : "") + '<span class="hint" id="dMsg" role="status"></span></div>' +
       "</form>";
   }
 
   function listaHTML(l) {
     var podeApagar = admin || PD.chaveDe(l.id);
-    var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ");
+    var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ") + (l.origem === "mtgtop8" ? ' • <span class="orig">mtgtop8</span>' : "");
     return '<li class="lista"><div class="lhead"><div><b>' + esc(l.titulo || "Lista") + '</b><span class="meta">' + meta + '</span></div><div class="lact">' +
       (l.lista ? '<button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
       (l.link ? '<a class="del" href="' + esc(l.link) + '" target="_blank" rel="noopener">Link ↗</a>' : "") +
@@ -305,7 +311,7 @@
       '<div class="mbody">' +
       (admin ? '<section class="msec"><h3>Classificação</h3>' + (D.decksNaPlanilha ? formDeckHTML(d) : '<p class="hint">Importe os decks para a planilha (botão na barra de edição) antes de editar.</p>') + "</section>" : "") +
       '<section class="msec">' + stats + "</section>" +
-      '<section class="msec"><h3>Listas usadas <span class="n">' + listas.length + '</span></h3><ul class="listas" id="listas">' + (listas.length ? listas.map(listaHTML).join("") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
+      '<section class="msec"><h3>Listas usadas <span class="n">' + listas.length + '</span></h3><ul class="listas" id="listas">' + (listas.length ? listas.slice(0, 6).map(listaHTML).join("") + (listas.length > 6 ? '<li><button type="button" class="fbtn ghost" id="maisListas">Ver todas as ' + listas.length + " listas</button></li>" : "") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
       '<section class="msec"><details class="addl"' + (listas.length ? "" : " open") + '><summary><h3>+ Enviar uma lista</h3></summary>' +
       '<form class="mform" id="listaForm">' +
       '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc(PD.nick() || "") + '" placeholder="Seu nick"></div>' +
@@ -335,7 +341,7 @@
       e.preventDefault();
       var tierBtn = $("dTier").querySelector('[aria-pressed="true"]');
       var cores = Array.prototype.map.call($("dCores").querySelectorAll('[aria-pressed="true"]'), function (b) { return b.dataset.c; }).join("");
-      var deck = { id: d ? d.id : "", deck: $("dNome").value.trim(), arquetipo: $("dArq").value.trim(), tier: tierBtn ? tierBtn.dataset.t : "C", tag: $("dTag").value, cores: cores || "C" };
+      var deck = { id: d ? d.id : "", deck: $("dNome").value.trim(), arquetipo: $("dArq").value.trim(), tier: tierBtn ? tierBtn.dataset.t : "C", tag: $("dTag").value, cores: cores || "C", apelidos: $("dApel").value.trim() };
       if (!d && deckPorNome(deck.deck)) { $("dMsg").textContent = "Já existe um deck com esse nome."; return; }
       var btn = f.querySelector(".btn"); btn.disabled = true; $("dMsg").textContent = "Salvando…";
       PD.enviar({ action: "saveDeck", senha: PD.senha(), deck: deck }).then(function () {
@@ -356,6 +362,7 @@
 
   function ligarListas(d) {
     $("listas").addEventListener("click", function (e) {
+      if (e.target.id === "maisListas") { $("listas").innerHTML = listasDe(d).map(listaHTML).join(""); return; }
       var c = e.target.closest("[data-copy]"), x = e.target.closest("[data-dellista]");
       if (c) {
         var l = D.listas.find(function (i) { return String(i.id) === c.dataset.copy; });
@@ -428,6 +435,53 @@
     }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "Importar decks"; });
   }
 
+  /* ---------- mtgtop8: sincronizar e pendentes ---------- */
+  function sincronizar(btn) {
+    btn.disabled = true; btn.textContent = "Buscando… (pode levar 1 min)";
+    PD.enviar({ action: "sync", senha: PD.senha() }).then(function (r) {
+      toast(r.eventos ? r.salvas + " listas salvas de " + plural(r.eventos, "evento", "eventos") + (r.pendentes ? ", " + r.pendentes + " pendentes" : "") : "Nenhum evento novo");
+      return recarregar();
+    }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "↻ Buscar no mtgtop8"; });
+  }
+
+  function selDecksHTML(id) {
+    return '<select id="' + id + '"><option value="" selected disabled>Escolha o deck…</option>' + ARCH.map(function (a) {
+      return '<optgroup label="' + esc(a.nome) + '">' + a.decks.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.nome) + "</option>"; }).join("") + "</optgroup>";
+    }).join("") + "</select>";
+  }
+
+  function abrirPendentes() {
+    var P = D.pendentes || [];
+    var html = '<div class="mtop" style="--stripe:var(--t2)"><button type="button" class="mclose" aria-label="Fechar">✕</button><span class="num">mtgtop8</span><h2>Listas pendentes</h2>' +
+      '<p class="hint" style="margin:0">Arquétipos do mtgtop8 que ainda não têm deck na sua classificação. Ao associar, as listas vão para o deck — e, se o nome for específico, ele vira apelido e as próximas entram sozinhas.</p></div><div class="mbody">' +
+      (P.length ? P.map(function (g, gi) {
+        return '<section class="msec pgrp" data-g="' + gi + '"><h3>' + esc(g.nome) + ' <span class="n">' + plural(g.qtd, "lista", "listas") + "</span>" + (g.generico ? '<span class="evtag">genérico</span>' : "") + "</h3>" +
+          (g.generico ? '<p class="hint">"' + esc(g.nome) + '" é um arquétipo com vários decks — associe lista por lista. Cada lista associada ajuda a classificar as próximas automaticamente.</p>'
+            : '<div class="saverow">' + selDecksHTML("pg" + gi) + '<button type="button" class="btn sm" data-assoc="' + gi + '">Associar todas</button></div>') +
+          '<details' + (g.generico ? " open" : "") + '><summary>Ver listas</summary><ul class="listas" style="margin-top:8px">' + g.listas.map(function (l, li) {
+            return '<li class="lista"><div class="lhead"><div><b>' + esc(l.titulo) + '</b><span class="meta">' + esc(l.jogador) + " • " + fmtDate(l.data) + ' • <a href="' + esc(l.link) + '" target="_blank" rel="noopener">mtgtop8 ↗</a></span></div></div>' +
+              (l.lista ? "<details><summary>Ver lista</summary>" + decklistHTML(parseDeck(l.lista)) + "</details>" : "") +
+              '<div class="saverow" style="margin-top:8px">' + selDecksHTML("pl" + gi + "_" + li) + '<button type="button" class="btn sm" data-assoc1="' + gi + "_" + li + '">Associar</button></div></li>';
+          }).join("") + "</ul></details>" +
+          '<div class="actions" style="margin-top:10px"><button type="button" class="fbtn ghost danger" data-ign="' + gi + '">Ignorar este arquétipo</button></div></section>';
+      }).join("") : '<section class="msec"><p class="hint">Nenhuma lista pendente. 🎉</p></section>') + "</div>";
+    abrirModal(html, "Listas pendentes");
+    $("modalBox").onclick = function (e) {
+      var a = e.target.closest("[data-assoc]"), a1 = e.target.closest("[data-assoc1]"), ig = e.target.closest("[data-ign]");
+      var g, body;
+      if (a) { g = P[+a.dataset.assoc]; var v = $("pg" + a.dataset.assoc).value; if (!v) return toast("Escolha o deck"); body = { action: "associar", senha: PD.senha(), arquetipo_top8: g.nome, deckId: v }; acao(a, body); }
+      if (a1) { var k = a1.dataset.assoc1.split("_"); g = P[+k[0]]; var v1 = $("pl" + a1.dataset.assoc1).value; if (!v1) return toast("Escolha o deck"); body = { action: "associar", senha: PD.senha(), arquetipo_top8: g.nome, deckId: v1, ids: [g.listas[+k[1]].id] }; acao(a1, body); }
+      if (ig) { if (!armar(ig, "Toque de novo: apagar e ignorar sempre")) return; g = P[+ig.dataset.ign]; acao(ig, { action: "ignorar", senha: PD.senha(), arquetipo_top8: g.nome }); }
+    };
+    function acao(btn, body) {
+      btn.disabled = true;
+      PD.enviar(body).then(function (r) {
+        toast(body.action === "ignorar" ? "Arquétipo ignorado" : plural(r.movidas, "lista associada", "listas associadas") + (r.apelido ? " • apelido criado" : ""));
+        return recarregar().then(function () { if ((D.pendentes || []).length) abrirPendentes(); else fecharModal(); });
+      }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; });
+    }
+  }
+
   /* ---------- eventos (uma vez só) ---------- */
   function bind() {
     $("stats").addEventListener("click", function (e) { var b = e.target.closest("button[data-tier]"); if (b) { setState({ tier: b.dataset.tier }); scrollToGrid(); } });
@@ -469,6 +523,8 @@
     $("adminBar").addEventListener("click", function (e) {
       if (e.target.id === "importBtn") importar();
       if (e.target.id === "newDeckBtn") abrirNovoDeck();
+      if (e.target.id === "syncBtn") sincronizar(e.target);
+      if (e.target.id === "pendBtn") abrirPendentes();
     });
     $("overlay").addEventListener("click", function (e) { if (e.target === this || e.target.closest(".mclose")) fecharModal(); });
     document.addEventListener("keydown", function (e) {

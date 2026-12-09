@@ -40,7 +40,7 @@ window.PauperDados = (function () {
     decks.slice().sort(function (a, b) { return (Number(a.ordem) || 0) - (Number(b.ordem) || 0); }).forEach(function (d) {
       var k = String(d.arquetipo).trim();
       if (!map[k]) { map[k] = { nome: k, decks: [] }; arqs.push(map[k]); }
-      map[k].decks.push({ id: String(d.id), nome: String(d.deck), cores: String(d.cores || "C"), tier: String(d.tier || "C").toUpperCase(), tag: String(d.tag || "") });
+      map[k].decks.push({ id: String(d.id), nome: String(d.deck), cores: String(d.cores || "C"), tier: String(d.tier || "C").toUpperCase(), tag: String(d.tag || ""), apelidos: String(d.apelidos || "") });
     });
     return arqs;
   }
@@ -58,7 +58,8 @@ window.PauperDados = (function () {
         atualizado: window.PAUPER && window.PAUPER.atualizado,
         arquetipos: agrupar(decksDoArquivo()),
         listas: store(K.listas) || [], partidas: store(K.partidas) || [],
-        historico: changelogDoArquivo()
+        historico: changelogDoArquivo(),
+        pendentes: [], sync: ""
       });
     }
     return fetch(API + "?action=all&t=" + Date.now())
@@ -72,7 +73,9 @@ window.PauperDados = (function () {
           atualizado: j.atualizado || (window.PAUPER && window.PAUPER.atualizado),
           arquetipos: agrupar(temDecks ? j.decks : decksDoArquivo()),
           listas: j.listas || [], partidas: j.partidas || [],
-          historico: hist
+          historico: hist,
+          pendentes: j.pendentes || [],
+          sync: j.sync || ""
         };
       });
   }

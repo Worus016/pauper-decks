@@ -54,6 +54,10 @@ As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.
 
 `torneios.html` — eventos de Pauper do **mtgtop8.com** (presenciais e MTGO, com filtro Brasil), lidos pela planilha. Para cada lista: colocação, jogador, arquétipo do mtgtop8, lista completa, **associação com um deck da sua classificação** (pelo nome ou comparando com listas salvas) e botão para **salvar no deck**. Mostra também o metagame do evento.
 
+## Listas automáticas do mtgtop8
+
+A planilha busca sozinha (a cada 3 horas) os eventos novos de Pauper no mtgtop8 e **salva as listas do Top 8 no deck certo**, usando o nome do arquétipo do mtgtop8, os **apelidos** de cada deck e a comparação com listas já salvas. O que não reconhecer fica em **listas pendentes** (modo edição) para você associar uma vez. Configuração em `apps-script/LEIA-ME.md`.
+
 ## Cartas (Scryfall)
 
 Todas as listas usam a API do **Scryfall**: cartas agrupadas por tipo (Criaturas, Mágicas, Terrenos…), custo de mana e imagem da carta ao tocar no nome.
