@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>Decks Pauper por Arquétipo</title>
 <meta name="description" content="Infográfico interativo dos decks de Magic: The Gathering Pauper, organizados por arquétipo, tier e estilo.">
 <meta property="og:title" content="Decks Pauper por Arquétipo">
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script>try{if(!JSON.parse(localStorage.getItem("pauper_sessao")||"null"))document.documentElement.classList.add("gate")}catch(e){}</script>
-<link rel="stylesheet" href="assets/style.css?v=202612091316">
+<link rel="stylesheet" href="assets/style.css?v=202612091328">
 </head>
 <body>
 <a class="skip" href="#explorar">Pular para os decks</a>
@@ -29,16 +29,14 @@
       <a href="torneios.html">Resultados</a>
     </nav>
     <div class="hero-top">
-      <span class="pill">Magic: The Gathering • <strong>Pauper</strong></span>
       <span class="hero-actions"><span class="pill" id="updated">Atualizado —</span><button class="fbtn" type="button" id="editBtn" hidden>✏️ Editar</button></span>
     </div>
     <div id="banner"></div>
-    <div class="hero-grid">
+    <div class="hero-grid compact">
       <div>
-        <h1><span class="thin">Infográfico — Formato Pauper</span>Decks por <em>arquétipo</em></h1>
+        <h1><span class="thin">Magic: The Gathering • Pauper</span>Decks por <em>arquétipo</em></h1>
         <p class="lead" id="lead">Carregando…</p>
       </div>
-      <div class="stats" id="stats" aria-label="Resumo"></div>
     </div>
     <div class="legend" aria-label="Legenda de cores de mana">
       <strong>Cores</strong>
@@ -54,26 +52,27 @@
 </header>
 
 <main class="wrap">
-  <section class="section" aria-labelledby="chart-title">
-    <div class="sec-head">
-      <h2 id="chart-title">Onde os decks se concentram</h2>
-      <p>Toque em um arquétipo para filtrar os cartões</p>
-    </div>
-    <div class="chart" id="chart"></div>
-    <p class="chart-note" id="chartNote"></p>
-  </section>
+  <section class="kpirow" id="kpiRow" aria-label="Resumo"></section>
 
-  <section class="section" aria-labelledby="tier-title">
-    <div class="sec-head">
-      <h2 id="tier-title">Distribuição por tier</h2>
-      <p>Toque em um deck para encontrá-lo na lista</p>
-    </div>
-    <div class="chart">
-      <div class="tierbar" id="tierbar" role="img"></div>
-      <div class="tier-legend" id="tierLegend"></div>
-      <div class="tier-grid" id="tierGrid"></div>
-    </div>
-    <p class="chart-note">Os tiers são <strong>por deck, não por arquétipo</strong>: uma mesma família pode ir do Tier 1 ao Rogue dependendo da versão.</p>
+  <section class="dash" aria-label="Gráficos">
+    <article class="panel">
+      <header><h2>Metagame <span>últimos 30 dias</span></h2><p>Participação de cada deck nas listas salvas (mtgtop8 + site)</p></header>
+      <div id="chMeta" class="bars"></div>
+    </article>
+    <article class="panel">
+      <header><h2>Desempenho <span>partidas registradas</span></h2><p>% de vitória por deck — mínimo de 3 partidas. A linha marca 50%.</p></header>
+      <div id="chWin" class="bars"></div>
+    </article>
+    <article class="panel">
+      <header><h2>Tiers e cores</h2><p>Quantos decks há em cada tier e em cada cor de mana</p></header>
+      <div id="chTier"></div>
+      <div id="chCor" class="manabars"></div>
+    </article>
+    <article class="panel">
+      <header><h2>Decks por arquétipo</h2><p>Toque para filtrar a tabela</p></header>
+      <div id="chart" class="bars"></div>
+      <button type="button" class="linkbtn mais" id="arqMais" hidden>Ver todos os arquétipos</button>
+    </article>
   </section>
 
   <div class="banner adminbar" id="adminBar" hidden></div>
@@ -81,36 +80,34 @@
   <div class="controls" id="explorar">
     <div class="controls-inner">
       <div class="search">
-        <input id="q" type="search" placeholder="Buscar deck ou arquétipo… ex: Tron, Madness, Bogles" aria-label="Buscar deck ou arquétipo" autocomplete="off">
+        <input id="q" type="search" placeholder="Buscar deck ou arquétipo… (atalho: /)" aria-label="Buscar deck ou arquétipo" autocomplete="off">
         <button class="fbtn ghost" id="share" type="button" title="Copiar link com os filtros atuais" aria-label="Copiar link com os filtros atuais">🔗<span class="hide-sm"> Copiar link</span></button>
       </div>
-      <div class="frow" role="group" aria-label="Filtro por estilo">
-        <span class="flabel">Estilo</span>
-        <div class="scroller" id="styleBtns"></div>
-      </div>
-      <div class="frow" role="group" aria-label="Filtro por tier">
-        <span class="flabel">Tier</span>
-        <div class="scroller" id="tierBtns"></div>
-      </div>
-      <div class="frow" role="group" aria-label="Filtro por cor">
-        <span class="flabel">Cor</span>
-        <div class="scroller" id="colorBtns"></div>
-      </div>
-      <div class="frow last">
-        <span class="flabel">Ordem</span>
-        <select id="sort" aria-label="Ordenar arquétipos">
-          <option value="size">Mais decks</option>
-          <option value="tier">Melhor tier</option>
-          <option value="az">A–Z</option>
-        </select>
-        <button class="fbtn ghost" id="clear" type="button">Limpar filtros</button>
+      <div class="frow" role="group" aria-label="Filtro por estilo"><span class="flabel">Estilo</span><div class="scroller" id="styleBtns"></div></div>
+      <div class="frow" role="group" aria-label="Filtro por tier"><span class="flabel">Tier</span><div class="scroller" id="tierBtns"></div></div>
+      <div class="frow last" role="group" aria-label="Filtro por cor"><span class="flabel">Cor</span><div class="scroller" id="colorBtns"></div>
+        <button class="fbtn ghost" id="clear" type="button">Limpar</button>
         <span class="result-count" id="resultCount" aria-live="polite"></span>
       </div>
     </div>
   </div>
 
-  <div class="grid" id="grid"></div>
-  <div class="empty" id="empty">Nenhum deck encontrado para essa combinação. Tente outro nome ou <button class="linkbtn" type="button" data-clear>limpe os filtros</button>.</div>
+  <div class="tablewrap">
+    <table class="dtable" id="dtable">
+      <thead><tr>
+        <th data-sort="nome">Deck</th>
+        <th data-sort="arq" class="c-arq">Arquétipo</th>
+        <th data-sort="tier">Tier</th>
+        <th class="c-cor">Cores</th>
+        <th data-sort="estilo" class="c-est">Estilo</th>
+        <th data-sort="listas" class="num">Listas</th>
+        <th data-sort="meta" class="num">Meta 30d</th>
+        <th data-sort="win" class="num">% Vit.</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="empty">Nenhum deck encontrado. Tente outro nome ou <button class="linkbtn" type="button" data-clear>limpe os filtros</button>.</div>
 
   <section class="section" aria-labelledby="log-title">
     <div class="sec-head"><h2 id="log-title">Histórico de mudanças</h2></div>
@@ -118,9 +115,10 @@
   </section>
 
   <footer>
-    <strong>Fonte:</strong> lista própria de decks (Deck | Arquétipo | Tier | TAG). Os tiers são uma classificação pessoal, não de trackers externos. A identidade de cor é uma leitura visual a partir do nome de cada deck.
+    <strong>Como ler:</strong> <b>Listas</b> = listas salvas do deck; <b>Meta 30d</b> = % das listas dos últimos 30 dias; <b>% Vit.</b> = vitórias ÷ partidas registradas (com o nº de partidas). Tiers são a classificação do grupo. Toque em um deck para ver as listas.
   </footer>
 </main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
 
 <div class="overlay" id="overlay" hidden>
   <div class="modal" id="modalBox" role="dialog" aria-modal="true"></div>
@@ -128,11 +126,11 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/config.js?v=202612091316"></script>
-<script src="data/decks.js?v=202612091316"></script>
-<script src="assets/dados.js?v=202612091316"></script>
-<script src="assets/auth.js?v=202612091316"></script>
-<script src="assets/decklist.js?v=202612091316"></script>
-<script src="assets/app.js?v=202612091316"></script>
+<script src="assets/config.js?v=202612091328"></script>
+<script src="data/decks.js?v=202612091328"></script>
+<script src="assets/dados.js?v=202612091328"></script>
+<script src="assets/auth.js?v=202612091328"></script>
+<script src="assets/decklist.js?v=202612091328"></script>
+<script src="assets/app.js?v=202612091328"></script>
 </body>
 </html>

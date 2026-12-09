@@ -2,6 +2,10 @@
 
 Infográfico interativo dos decks de **Magic: The Gathering – Pauper**, organizados por arquétipo, tier e estilo.
 
+## Página inicial
+
+Tema escuro em todo o site. No topo, indicadores e quatro gráficos: **Metagame dos últimos 30 dias** (participação nas listas salvas), **Desempenho** (% de vitória por deck nas partidas, a partir de 3 partidas), **Tiers e cores** e **Decks por arquétipo** — tudo clicável para filtrar. Embaixo, a **tabela de decks** ordenável (deck, arquétipo, tier, cores, estilo, listas, meta 30d, % de vitória); toque numa linha para abrir as listas.
+
 ## Contas
 
 **O site inteiro exige login**: sem conta, aparece só a tela de entrar (e a planilha não entrega dados sem sessão válida). Cada jogador cria conta com nick e senha. Logado, registra partidas (no próprio nick) e envia listas, e pode apagar o que enviou de qualquer aparelho. A **primeira conta criada é a administradora**; admins gerenciam usuários e editam a classificação.
