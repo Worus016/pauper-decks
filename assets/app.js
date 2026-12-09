@@ -54,7 +54,8 @@
   var parseDeck = Decklist.parse, deckTexto = Decklist.texto, decklistHTML = Decklist.html;
 
   /* ---------- dados ---------- */
-  var D = null, ARCH = [], ALL = [], BY_ID = {}, TOTAL = 0, N_ARCH = 0, COUNT = {}, LISTAS30 = 0;
+  var D = null, ARCH = [], ALL = [], BY_ID = {}, TOTAL = 0, N_ARCH = 0, COUNT = {}, LISTAS30 = 0, LISTAS_TOTAL = 0;
+  var CACHE_LISTAS = {}; // deck id -> listas completas (baixadas ao abrir o deck)
 
   function build(data) {
     D = data;
@@ -77,18 +78,28 @@
     // estatísticas por deck: listas (total e últimos 30 dias) e partidas
     var lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     var porNome = {}; ALL.forEach(function (d) { porNome[norm(d.nome)] = d; d.nListas = 0; d.n30 = 0; d.w = 0; d.np = 0; });
-    LISTAS30 = 0;
-    data.listas.forEach(function (l) {
-      var d = BY_ID[String(l.deck_id)] || porNome[norm(l.deck)]; if (!d) return;
-      d.nListas++;
-      if (String(l.data) >= lim) { d.n30++; LISTAS30++; }
+    // contagens de listas vêm prontas da planilha (o texto só é baixado ao abrir o deck)
+    var LR = data.listasResumo || { porDeck: [], total: 0, d30: 0 };
+    LISTAS30 = LR.d30; LISTAS_TOTAL = LR.total;
+    LR.porDeck.forEach(function (r) {
+      var d = BY_ID[String(r.deck_id)] || porNome[norm(r.deck)]; if (!d) return;
+      d.nListas += r.total; d.n30 += r.d30;
     });
     data.partidas.forEach(function (p) { var d = porNome[norm(p.deck)]; if (!d) return; d.np++; if (p.resultado === "W") d.w++; });
     ALL.forEach(function (d) { d.meta = LISTAS30 ? d.n30 / LISTAS30 : 0; d.win = d.np ? d.w / d.np : -1; });
     COUNT = { "1": 0, "2": 0, "C": 0, "R": 0 };
     ALL.forEach(function (d) { COUNT[d.tier]++; });
   }
-  function listasDe(d) { return D.listas.filter(function (l) { return String(l.deck_id) === d.id || norm(l.deck) === norm(d.nome); }).sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }); }
+  function listasDe(d) {
+    if (PD.temPlanilha) return CACHE_LISTAS[d.id] || null; // null = ainda não baixou
+    return D.listas.filter(function (l) { return String(l.deck_id) === d.id || norm(l.deck) === norm(d.nome); }).sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
+  }
+  function buscarListas(d) {
+    PD.enviar({ action: "listasDeck", id: d.id, nome: d.nome }).then(function (r) {
+      CACHE_LISTAS[d.id] = r.listas || [];
+      if (state.deck === d.nome && !$("overlay").hidden) abrirDeck(d.id, true);
+    }).catch(function (err) { var el = $("listas"); if (el) el.innerHTML = '<li class="hint">Não consegui carregar as listas: ' + esc(err.message) + "</li>"; });
+  }
   function partidasDe(d) { return D.partidas.filter(function (p) { return norm(p.deck) === norm(d.nome); }); }
   function deckPorNome(nome) { var k = norm(nome); return ALL.find(function (d) { return norm(d.nome) === k; }); }
 
@@ -147,7 +158,7 @@
     D.partidas.forEach(function (p) { if (p.resultado === "W") wTot++; });
     var kpis = [
       [TOTAL, "decks", ""], [N_ARCH, "arquétipos", ""], [COUNT["1"], "no Tier 1", "1"],
-      [LISTAS30, "listas em 30 dias", ""], [D.listas.length, "listas no total", ""], [nTot, "partidas registradas", ""]
+      [LISTAS30, "listas em 30 dias", ""], [LISTAS_TOTAL, "listas no total", ""], [nTot, "partidas registradas", ""]
     ];
     $("kpiRow").innerHTML = kpis.map(function (k) {
       return k[2] ? '<button type="button" class="kpi2" data-tier="' + k[2] + '"><b>' + k[0] + "</b><span>" + k[1] + "</span></button>" : '<div class="kpi2"><b>' + k[0] + "</b><span>" + k[1] + "</span></div>";
@@ -277,6 +288,7 @@
   function scrollToGrid() { $("explorar").scrollIntoView({ behavior: "smooth", block: "start" }); }
 
   function recarregar() {
+    CACHE_LISTAS = {};
     return PD.carregar().then(function (data) { build(data); renderAll(); });
   }
 
@@ -334,12 +346,15 @@
     return "<details><summary>Ver lista (" + resumo + ")</summary>" + decklistHTML(p) + "</details>";
   }
 
-  function abrirDeck(id) {
+  function abrirDeck(id, atualizar) {
     var d = BY_ID[id];
     if (!d) return;
     state.deck = d.nome; writeHash();
     var arq = ARCH[d.arqIdx];
     var listas = listasDe(d);
+    if (listas === null) buscarListas(d);
+    var carregando = listas === null;
+    listas = listas || [];
     var parts = partidasDe(d);
     var W = 0, L = 0, E = 0; parts.forEach(function (p) { if (p.resultado === "W") W++; else if (p.resultado === "L") L++; else E++; });
     var stats = parts.length
@@ -351,8 +366,8 @@
       '<div class="mbody">' +
       (admin ? '<section class="msec"><h3>Classificação</h3>' + (D.decksNaPlanilha ? formDeckHTML(d) : '<p class="hint">Importe os decks para a planilha (botão na barra de edição) antes de editar.</p>') + "</section>" : "") +
       '<section class="msec">' + stats + "</section>" +
-      '<section class="msec"><h3>Listas usadas <span class="n">' + listas.length + '</span></h3><ul class="listas" id="listas">' + (listas.length ? listas.slice(0, 6).map(listaHTML).join("") + (listas.length > 6 ? '<li><button type="button" class="fbtn ghost" id="maisListas">Ver todas as ' + listas.length + " listas</button></li>" : "") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
-      '<section class="msec"><details class="addl"' + (listas.length ? "" : " open") + '><summary><h3>+ Enviar uma lista</h3></summary>' +
+      '<section class="msec"><h3>Listas usadas <span class="n">' + (carregando ? d.nListas : listas.length) + '</span></h3><ul class="listas" id="listas">' + (carregando ? '<li class="hint">Carregando listas…</li>' : listas.length ? listas.slice(0, 6).map(listaHTML).join("") + (listas.length > 6 ? '<li><button type="button" class="fbtn ghost" id="maisListas">Ver todas as ' + listas.length + " listas</button></li>" : "") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
+      '<section class="msec"><details class="addl"' + (listas.length || carregando ? "" : " open") + '><summary><h3>+ Enviar uma lista</h3></summary>' +
       '<form class="mform" id="listaForm">' +
       '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc((Auth.usuario() && Auth.usuario().nick) || PD.nick() || "") + '" placeholder="Quem jogou a lista"></div>' +
       '<div class="field"><label for="lTit">Título / evento</label><input id="lTit" maxlength="80" placeholder="Ex.: Liga 5-0, Challenge Top 8"></div>' +
@@ -417,7 +432,7 @@
       }
       var c = e.target.closest("[data-copy]"), x = e.target.closest("[data-dellista]");
       if (c) {
-        var l = D.listas.find(function (i) { return String(i.id) === c.dataset.copy; });
+        var l = (listasDe(d) || []).find(function (i) { return String(i.id) === c.dataset.copy; });
         if (l && navigator.clipboard) navigator.clipboard.writeText((function () { var p = parseDeck(l.lista); return p.main.length ? deckTexto(p) : l.lista; })()).then(function () { toast("Lista copiada!"); }, function () { toast("Não consegui copiar"); });
       }
       if (x) {

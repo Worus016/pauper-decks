@@ -53,8 +53,9 @@ window.PauperDados = (function () {
 
   function carregar() {
     if (!API) {
+      var locais = store(K.listas) || [];
       return Promise.resolve({
-        modo: "local", decksNaPlanilha: false,
+        modo: "local", decksNaPlanilha: false, listasResumo: resumoLocal(locais),
         atualizado: window.PAUPER && window.PAUPER.atualizado,
         arquetipos: agrupar(decksDoArquivo()),
         listas: store(K.listas) || [], partidas: store(K.partidas) || [],
@@ -72,7 +73,7 @@ window.PauperDados = (function () {
           modo: "planilha", decksNaPlanilha: temDecks,
           atualizado: j.atualizado || (window.PAUPER && window.PAUPER.atualizado),
           arquetipos: agrupar(temDecks ? j.decks : decksDoArquivo()),
-          listas: j.listas || [], partidas: j.partidas || [],
+          listas: [], listasResumo: j.listasResumo || { porDeck: [], total: 0, d30: 0 }, partidas: j.partidas || [],
           historico: hist,
           pendentes: j.pendentes || [],
           sync: j.sync || ""
@@ -87,6 +88,16 @@ window.PauperDados = (function () {
     } catch (e) { return null; }
   }
   function sessao() { try { return JSON.parse(localStorage.getItem(K.sessao) || "null"); } catch (e) { return null; } }
+
+  function resumoLocal(listas) {
+    var lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), por = {}, d30 = 0;
+    listas.forEach(function (l) {
+      var k = String(l.deck_id || "") || "nome:" + String(l.deck).toLowerCase();
+      if (!por[k]) por[k] = { deck_id: String(l.deck_id || ""), deck: l.deck, total: 0, d30: 0 };
+      por[k].total++; if (String(l.data) >= lim) { por[k].d30++; d30++; }
+    });
+    return { porDeck: Object.keys(por).map(function (k) { return por[k]; }), total: listas.length, d30: d30 };
+  }
 
   function enviar(body) {
     if (!body.token && token()) body.token = token();

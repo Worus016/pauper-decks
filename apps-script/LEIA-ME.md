@@ -51,7 +51,7 @@ Ela cria um gatilho que, **a cada 3 horas**, lê os eventos novos de Pauper do m
 3. nome genérico de arquétipo (ex.: *Affinity*, *Tron*) ou nome desconhecido: compara com as listas já salvas e só classifica se **≥ 80% das cartas do main** forem iguais (parâmetro `SYNC.confirmacao`);
 4. abaixo de 80%: com `SYNC.classificarTudo = true` (padrão), entra no **deck mais parecido** marcada como estimativa (etiqueta laranja *mtgtop8 · 62%* no site). No modo edição, cada lista tem **Mover** e **✓ Está certo**. Com `classificarTudo = false`, vai para **Pendentes**.
 
-Busca os eventos dos **últimos 30 dias** (`SYNC.dias`). Cada execução trabalha por até ~4,5 minutos; o que sobrar entra na próxima.
+Busca os eventos dos **últimos 365 dias** (`SYNC.dias`), percorrendo os anos no mtgtop8 (*All 2026 Decks*, *All 2025 Decks*…). Cada execução trabalha por até ~4,5 minutos e o que sobrar entra na próxima — a primeira carga de um ano inteiro leva alguns dias para completar (o botão **↻ Buscar no mtgtop8** adianta).
 Se nada estiver sendo salvo, rode a função **diagnosticar** e veja o log. No site, o botão **↻ Buscar no mtgtop8** roda na hora.
 Para ajustar (quantas posições salvar, quantos eventos por vez), edite o bloco `SYNC` no início da seção de sincronização do `Code.gs`.
 

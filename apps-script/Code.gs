@@ -120,12 +120,26 @@ function doGet(e) {
   return json_({ ok: false, erro: 'Entre na sua conta para ver o site', login: true });
 }
 
+/** Contagem de listas por deck: total e últimos 30 dias. */
+function resumoListas_() {
+  var lim = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), TZ, 'yyyy-MM-dd');
+  var por = {}, total = 0, d30 = 0;
+  ler_('Listas').forEach(function (l) {
+    var k = String(l.deck_id || '') || 'nome:' + norm_(l.deck);
+    if (!por[k]) por[k] = { deck_id: String(l.deck_id || ''), deck: l.deck, total: 0, d30: 0 };
+    por[k].total++; total++;
+    if (String(l.data) >= lim) { por[k].d30++; d30++; }
+  });
+  return { porDeck: Object.keys(por).map(function (k) { return por[k]; }), total: total, d30: d30 };
+}
+
 function dadosDoSite_() {
   var props = PropertiesService.getScriptProperties();
   return {
     atualizado: props.getProperty('ATUALIZADO') || '',
     decks: ler_('Decks').map(publico_),
-    listas: ler_('Listas').map(publico_),
+    // listas: só as contagens por deck (o texto vem sob demanda em "listasDeck")
+    listasResumo: resumoListas_(),
     partidas: ler_('Partidas').map(publico_),
     historico: ler_('Historico').slice(-150),
     pendentes: resumoPendentes_(),
@@ -333,10 +347,35 @@ var ACOES = {
 
   'delete': function (b) { apagaComDono_('Partidas', b); },
 
+  /* ----- listas sob demanda (só logado) ----- */
+  listasDeck: function (b) {
+    usuarioDoToken_(b.token);
+    var id = String(b.id || ''), nome = norm_(b.nome);
+    var l = ler_('Listas').filter(function (x) { return String(x.deck_id) === id || (nome && norm_(x.deck) === nome); });
+    l.sort(function (a, c) { return String(c.data).localeCompare(String(a.data)); });
+    return { listas: l.map(publico_) };
+  },
+  /** até 3 listas confirmadas mais recentes de cada deck (referência para sugerir arquétipo) */
+  refsListas: function (b) {
+    usuarioDoToken_(b.token);
+    var por = {};
+    ler_('Listas').filter(function (x) { return x.lista && !/^mtgtop8~/.test(String(x.origem || '')); })
+      .sort(function (a, c) { return String(c.data).localeCompare(String(a.data)); })
+      .forEach(function (x) { var k = String(x.deck_id); por[k] = por[k] || []; if (por[k].length < 3) por[k].push({ deck_id: k, deck: x.deck, lista: x.lista }); });
+    var out = []; Object.keys(por).forEach(function (k) { out = out.concat(por[k]); });
+    return { refs: out };
+  },
+
   /* ----- leitura (só logado) ----- */
   carregar: function (b) { var u = usuarioDoToken_(b.token); var d = dadosDoSite_(); d.usuario = publicoUsuario_(u); return d; },
   torneios: function (b) { usuarioDoToken_(b.token); return { torneios: torneios_(b.cp) }; },
-  torneio: function (b) { usuarioDoToken_(b.token); return { torneio: torneio_(b.id) }; },
+  torneio: function (b) {
+    usuarioDoToken_(b.token);
+    var t = torneio_(b.id), salvas = {};
+    ler_('Listas').forEach(function (l) { if (l.link) salvas[l.link] = l.deck; });
+    t.decks.forEach(function (d) { if (salvas[d.link]) d.salva = salvas[d.link]; });
+    return { torneio: t };
+  },
 
   /* ----- torneios (estilo Companion) ----- */
   torListar: function (b) { return torListar_(usuarioDoToken_(b.token)); },
@@ -506,13 +545,15 @@ function textoDe_(resp) {
 }
 
 /** Lista eventos de Pauper (página cp do mtgtop8). meta 145 = "Last 2 Months". */
-var META_PERIODO = 145;
-function torneios_(cp) {
-  cp = Math.max(1, Math.min(30, parseInt(cp, 10) || 1));
-  var cache = CacheService.getScriptCache(), ck = 'top8idx_' + META_PERIODO + '_' + cp;
+var META_PERIODO = 145;                                   // aba Resultados: "Last 2 Months"
+var META_ANO = { 2027: 0, 2026: 342, 2025: 311, 2024: 282 }; // "All 20xx Decks" no mtgtop8
+function torneios_(cp, meta) {
+  cp = Math.max(1, Math.min(200, parseInt(cp, 10) || 1));
+  meta = Number(meta) || META_PERIODO;
+  var cache = CacheService.getScriptCache(), ck = 'top8idx_' + meta + '_' + cp;
   var c = cache.get(ck);
   if (c) return JSON.parse(c);
-  var html = baixar_(TOP8 + 'format?f=PAU&meta=' + META_PERIODO + '&cp=' + cp);
+  var html = baixar_(TOP8 + 'format?f=PAU&meta=' + meta + '&cp=' + cp);
   var linhas = html.split(/<tr/i), vistos = {}, out = [];
   linhas.forEach(function (tr) {
     var re = /<a[^>]*href=["']?[^"'>]*event\?e=(\d+)&(?:amp;)?f=PAU[^>]*>([\s\S]*?)<\/a>/gi, m, id = null, textos = [];
@@ -642,8 +683,8 @@ function testarMtgtop8() {
  *   4) senão, vai para a aba Pendentes (associe pelo site uma vez)
  * ===================================================================== */
 var SYNC = {
-  dias: 30,          // busca eventos dos últimos N dias
-  maxPaginas: 15,    // limite de páginas do mtgtop8 (20 eventos cada)
+  dias: 365,         // busca eventos dos últimos N dias
+  maxPaginas: 150,   // limite de páginas por ano no mtgtop8 (20 eventos cada)
   tempoMax: 270,     // segundos por execução (o Google corta em 360)
   topAte: 8,         // salva só até o 8º lugar
   // CONFIRMAÇÃO: % mínimo de cartas do main iguais a uma lista já salva do deck
@@ -755,25 +796,39 @@ function sincronizar_() {
 
   var inicio = Date.now();
   var limite = Utilities.formatDate(new Date(Date.now() - SYNC.dias * 864e5), TZ, 'yyyy-MM-dd');
-  var eventos = [], vistos = {}, erroIndice = '';
-  for (var cp = 1; cp <= SYNC.maxPaginas; cp++) {
-    var pag;
-    try { pag = torneios_(cp); } catch (e) { erroIndice = String(e.message || e); break; }
-    if (!pag.length) break;
-    var novosNaPag = 0;
-    pag.forEach(function (e) { if (!vistos[e.id]) { vistos[e.id] = 1; novosNaPag++; if (e.data >= limite) eventos.push(e); } });
-    if (!novosNaPag) break; // página repetida = acabou
-    if (pag[pag.length - 1].data < limite) break; // já passou dos N dias
-  }
-  if (!eventos.length && erroIndice) throw new Error('Não consegui ler a lista de eventos do mtgtop8: ' + erroIndice);
-  var pendentesEv = eventos.filter(function (e) { return !feitos[String(e.id)]; });
   var mapa = mapaClassificacao_();
   var shL = aba_('Listas'), shP = aba_('Pendentes'), shE = aba_('Eventos');
   var reclass = SYNC.classificarTudo ? comTrava_(function () { return reclassificarPendentes_(mapa, ignorar); }) : 0;
-  var tot = { encontrados: eventos.length, eventos: 0, salvas: reclass, pendentes: 0, falhas: 0, restantes: 0, semLista: 0, erro: '' };
+  var tot = { encontrados: 0, eventos: 0, salvas: reclass, pendentes: 0, falhas: 0, restantes: 0, semLista: 0, erro: '' };
 
-  pendentesEv.forEach(function (ev, i) {
-    if ((Date.now() - inicio) / 1000 > SYNC.tempoMax) { tot.restantes++; return; }
+  // anos que cobrem o período (ex.: 365 dias a partir de dez/2026 = 2026 e 2025)
+  var anos = [];
+  for (var a = Number(Utilities.formatDate(new Date(), TZ, 'yyyy')); a >= Number(limite.slice(0, 4)); a--) if (META_ANO[a]) anos.push(META_ANO[a]);
+  if (!anos.length) anos.push(META_PERIODO);
+  var vistos = {}, erroIndice = '', semTempo = false, idx = 0;
+  anos.forEach(function (meta) {
+    for (var cp = 1; cp <= SYNC.maxPaginas; cp++) {
+      if (semTempo) break; // acabou o tempo desta execução: o resto fica para a próxima
+      var pag;
+      try { pag = torneios_(cp, meta); } catch (e) { erroIndice = String(e.message || e); break; }
+      if (!pag.length) break;
+      var novosNaPag = 0;
+      pag.forEach(function (ev) {
+        if (vistos[ev.id]) return;
+        vistos[ev.id] = 1; novosNaPag++;
+        if (ev.data < limite) return;
+        tot.encontrados++;
+        if (feitos[String(ev.id)]) return;
+        if (semTempo || (Date.now() - inicio) / 1000 > SYNC.tempoMax) { semTempo = true; tot.restantes++; return; }
+        processa(ev, idx++);
+      });
+      if (!novosNaPag) break;                       // página repetida = acabou
+      if (pag[pag.length - 1].data < limite) break; // já passou dos N dias
+    }
+  });
+  if (!tot.encontrados && erroIndice) throw new Error('Não consegui ler a lista de eventos do mtgtop8: ' + erroIndice);
+
+  function processa(ev, i) {
     if (i) Utilities.sleep(700); // gentil com o mtgtop8
     var t;
     try { t = torneio_(ev.id); } catch (err) { tot.falhas++; tot.erro = ev.nome + ': ' + String(err.message || err); return; } // tenta de novo na próxima execução
@@ -805,10 +860,10 @@ function sincronizar_() {
       shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date()]);
     });
     tot.eventos++; tot.salvas += salvas; tot.pendentes += pend;
-  });
+  }
   var resumo = Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' — ' + tot.encontrados + ' eventos nos últimos ' + SYNC.dias + ' dias, ' +
     tot.eventos + ' processados agora, ' + tot.salvas + ' listas salvas, ' + tot.pendentes + ' pendentes' +
-    (tot.restantes ? ', ' + tot.restantes + ' ficam para a próxima' : '') + (tot.semLista ? ', ' + tot.semLista + ' sem lista para baixar' : '') + (tot.falhas ? ', ' + tot.falhas + ' com erro (' + tot.erro + ')' : '');
+    (semTempo ? ', o restante fica para a próxima execução' : '') + (tot.semLista ? ', ' + tot.semLista + ' sem lista para baixar' : '') + (tot.falhas ? ', ' + tot.falhas + ' com erro (' + tot.erro + ')' : '');
   props.setProperty('ULTIMA_SYNC', resumo);
   tot.resumo = resumo;
   if (tot.salvas) log_('mtgtop8: ' + tot.salvas + ' listas salvas automaticamente (' + tot.eventos + ' eventos).');

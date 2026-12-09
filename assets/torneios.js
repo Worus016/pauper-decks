@@ -22,10 +22,12 @@
     DECKS = [];
     D.arquetipos.forEach(function (a) { a.decks.forEach(function (d) { porNome[norm(d.nome)] = d; DECKS.push(d); }); });
     REFS = [];
-    D.listas.forEach(function (l) {
+    function addRef(l) {
       var d = porNome[norm(l.deck)]; if (!d || !l.lista) return;
       var p = DL.parse(l.lista); if (p.main.length) REFS.push({ deck: d.nome, deckId: d.id, p: p });
-    });
+    }
+    (D.listas || []).forEach(addRef);
+    return PD.temPlanilha ? PD.enviar({ action: "refsListas" }).then(function (r) { (r.refs || []).forEach(addRef); }).catch(function () {}) : Promise.resolve();
   }
   // palavras que não ajudam a identificar o deck
   var VAZIAS = { mono: 1, the: 1, deck: 1, pauper: 1, "": 1 };
@@ -57,7 +59,8 @@
     return exato;
   }
   function jaSalva(ev, dk) {
-    return D.listas.find(function (l) { return l.link === dk.link; });
+    if (dk.salva) return { deck: dk.salva };
+    return (D.listas || []).find(function (l) { return l.link === dk.link; });
   }
 
   /* ---------- lista de eventos ---------- */
@@ -175,8 +178,8 @@
       return PD.enviar({ action: "addLista", lista: lista, chave: chave });
     }).then(function (r) {
       if (r && r.id) PD.guardarChave(r.id, chave);
-      D.listas.push(Object.assign({ id: r && r.id }, lista));
-      montarRefs();
+      dk.salva = deck.nome;
+      REFS.push({ deck: deck.nome, deckId: deck.id, p: dk.p });
       // novas referências melhoram a sugestão das outras listas
       EV.decks.forEach(function (x) { x.sug = sugerir(x); });
       toast("Lista salva em " + deck.nome + "!");
@@ -208,10 +211,14 @@
     return;
   }
   PD.carregar().then(function (data) {
-    D = data; montarRefs();
+    D = data;
     carregarEventos();
-    var h = new URLSearchParams(location.hash.replace(/^#/, "")).get("ev");
-    if (h) abrirEvento(h);
+    // as sugestões dependem das listas de referência: abre o evento depois delas
+    montarRefs().then(function () {
+      var h = new URLSearchParams(location.hash.replace(/^#/, "")).get("ev");
+      if (h) abrirEvento(h);
+      else if (EV) { EV.decks.forEach(function (dk) { dk.sug = sugerir(dk); }); renderEvento(); }
+    });
   }).catch(function (err) {
     $("banner").innerHTML = '<div class="banner err">Não consegui ler a planilha: ' + esc(err.message) + "</div>";
   });
