@@ -120,7 +120,7 @@
       bar.innerHTML = '<b>Modo edição.</b> Toque em um deck para mudar tier, estilo, cores, arquétipo ou apelidos. <button class="fbtn" type="button" id="newDeckBtn">+ Novo deck</button>' +
         '<button class="fbtn" type="button" id="syncBtn">↻ Buscar no mtgtop8</button>' +
         (np ? '<button class="fbtn pend" type="button" id="pendBtn">⚠ ' + plural(np, "lista pendente", "listas pendentes") + "</button>" : "") +
-        '<span class="hint">' + (D.sync ? "Última busca automática: " + esc(D.sync) : "Busca automática ainda não rodou") + "</span>";
+        '<span class="hint synclog">' + (D.sync ? "Última busca: " + esc(D.sync) : "Busca automática ainda não rodou") + "</span>";
     }
   }
 
@@ -439,7 +439,7 @@
   function sincronizar(btn) {
     btn.disabled = true; btn.textContent = "Buscando… (pode levar 1 min)";
     PD.enviar({ action: "sync", senha: PD.senha() }).then(function (r) {
-      toast(r.eventos ? r.salvas + " listas salvas de " + plural(r.eventos, "evento", "eventos") + (r.pendentes ? ", " + r.pendentes + " pendentes" : "") : "Nenhum evento novo");
+      toast(r.eventos ? r.salvas + " listas salvas de " + plural(r.eventos, "evento", "eventos") + (r.pendentes ? ", " + r.pendentes + " pendentes" : "") : r.encontrados ? "Nenhum evento novo" : "Nenhum evento encontrado no mtgtop8");
       return recarregar();
     }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "↻ Buscar no mtgtop8"; });
   }

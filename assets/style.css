@@ -338,3 +338,4 @@ body.admin .deck-name::after{content:"✎";margin-left:6px;color:var(--muted);fo
 .orig{font-family:"IBM Plex Mono",monospace;font-size:10.5px;border:1px solid var(--line2);border-radius:999px;padding:1px 6px}
 .pgrp h3{flex-wrap:wrap}
 .pgrp .saverow{margin-bottom:8px}
+.synclog{flex-basis:100%}

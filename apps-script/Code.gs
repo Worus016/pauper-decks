@@ -321,13 +321,14 @@ function textoDe_(resp) {
   return resp.getContentText(cs);
 }
 
-/** Lista eventos de Pauper (página cp do mtgtop8). */
+/** Lista eventos de Pauper (página cp do mtgtop8). meta 145 = "Last 2 Months". */
+var META_PERIODO = 145;
 function torneios_(cp) {
-  cp = Math.max(1, Math.min(20, parseInt(cp, 10) || 1));
-  var cache = CacheService.getScriptCache(), ck = 'top8idx_' + cp;
+  cp = Math.max(1, Math.min(30, parseInt(cp, 10) || 1));
+  var cache = CacheService.getScriptCache(), ck = 'top8idx_' + META_PERIODO + '_' + cp;
   var c = cache.get(ck);
   if (c) return JSON.parse(c);
-  var html = baixar_(TOP8 + 'format?f=PAU&cp=' + cp);
+  var html = baixar_(TOP8 + 'format?f=PAU&meta=' + META_PERIODO + '&cp=' + cp);
   var linhas = html.split(/<tr/i), vistos = {}, out = [];
   linhas.forEach(function (tr) {
     var re = /<a[^>]*href=["']?[^"'>]*event\?e=(\d+)&(?:amp;)?f=PAU[^>]*>([\s\S]*?)<\/a>/gi, m, id = null, textos = [];
@@ -443,8 +444,9 @@ function testarMtgtop8() {
  *   4) senão, vai para a aba Pendentes (associe pelo site uma vez)
  * ===================================================================== */
 var SYNC = {
-  paginas: 2,        // páginas do mtgtop8 lidas a cada execução (20 eventos cada)
-  maxEventos: 15,    // eventos novos processados por execução
+  dias: 30,          // busca eventos dos últimos N dias
+  maxPaginas: 15,    // limite de páginas do mtgtop8 (20 eventos cada)
+  tempoMax: 270,     // segundos por execução (o Google corta em 360)
   topAte: 8,         // salva só até o 8º lugar
   // CONFIRMAÇÃO: % mínimo de cartas do main iguais a uma lista já salva do deck
   // para classificar pela comparação (ex.: 0.80 = 48 de 60 cartas iguais)
@@ -532,19 +534,29 @@ function sincronizar_() {
   ler_('Listas').forEach(function (l) { if (l.link) links[l.link] = 1; });
   ler_('Pendentes').forEach(function (l) { if (l.link) links[l.link] = 1; });
 
-  var eventos = [];
-  for (var cp = 1; cp <= SYNC.paginas; cp++) {
-    try { eventos = eventos.concat(torneios_(cp)); } catch (e) { break; }
+  var inicio = Date.now();
+  var limite = Utilities.formatDate(new Date(Date.now() - SYNC.dias * 864e5), TZ, 'yyyy-MM-dd');
+  var eventos = [], vistos = {}, erroIndice = '';
+  for (var cp = 1; cp <= SYNC.maxPaginas; cp++) {
+    var pag;
+    try { pag = torneios_(cp); } catch (e) { erroIndice = String(e.message || e); break; }
+    if (!pag.length) break;
+    var novosNaPag = 0;
+    pag.forEach(function (e) { if (!vistos[e.id]) { vistos[e.id] = 1; novosNaPag++; if (e.data >= limite) eventos.push(e); } });
+    if (!novosNaPag) break; // página repetida = acabou
+    if (pag[pag.length - 1].data < limite) break; // já passou dos N dias
   }
-  var novos = eventos.filter(function (e) { return !feitos[String(e.id)]; }).slice(0, SYNC.maxEventos);
+  if (!eventos.length && erroIndice) throw new Error('Não consegui ler a lista de eventos do mtgtop8: ' + erroIndice);
+  var pendentesEv = eventos.filter(function (e) { return !feitos[String(e.id)]; });
   var mapa = mapaClassificacao_();
   var shL = aba_('Listas'), shP = aba_('Pendentes'), shE = aba_('Eventos');
-  var tot = { eventos: 0, salvas: 0, pendentes: 0, restantes: Math.max(0, eventos.filter(function (e) { return !feitos[String(e.id)]; }).length - novos.length) };
+  var tot = { encontrados: eventos.length, eventos: 0, salvas: 0, pendentes: 0, falhas: 0, restantes: 0, erro: '' };
 
-  novos.forEach(function (ev, i) {
-    if (i) Utilities.sleep(800); // gentil com o mtgtop8
+  pendentesEv.forEach(function (ev, i) {
+    if ((Date.now() - inicio) / 1000 > SYNC.tempoMax) { tot.restantes++; return; }
+    if (i) Utilities.sleep(700); // gentil com o mtgtop8
     var t;
-    try { t = torneio_(ev.id); } catch (err) { return; } // tenta de novo na próxima execução
+    try { t = torneio_(ev.id); } catch (err) { tot.falhas++; tot.erro = ev.nome + ': ' + String(err.message || err); return; } // tenta de novo na próxima execução
     var salvas = 0, pend = 0;
     var linhasL = [], linhasP = [];
     t.decks.forEach(function (dk) {
@@ -569,7 +581,11 @@ function sincronizar_() {
     shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date()]);
     tot.eventos++; tot.salvas += salvas; tot.pendentes += pend;
   });
-  props.setProperty('ULTIMA_SYNC', Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm"));
+  var resumo = Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' — ' + tot.encontrados + ' eventos nos últimos ' + SYNC.dias + ' dias, ' +
+    tot.eventos + ' processados agora, ' + tot.salvas + ' listas salvas, ' + tot.pendentes + ' pendentes' +
+    (tot.restantes ? ', ' + tot.restantes + ' ficam para a próxima' : '') + (tot.falhas ? ', ' + tot.falhas + ' com erro (' + tot.erro + ')' : '');
+  props.setProperty('ULTIMA_SYNC', resumo);
+  tot.resumo = resumo;
   if (tot.salvas) log_('mtgtop8: ' + tot.salvas + ' listas salvas automaticamente (' + tot.eventos + ' eventos).');
   return tot;
 }
@@ -628,6 +644,18 @@ function resumoPendentes_() {
     if (m[k].listas.length < 30) m[k].listas.push({ id: p.id, jogador: p.jogador, titulo: p.titulo, link: p.link, data: p.data, lista: p.lista });
   });
   return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.qtd - a.qtd; });
+}
+
+/** Rode pelo editor se algo não estiver funcionando: mostra no log o que o mtgtop8 devolve. */
+function diagnosticar() {
+  var html = baixar_(TOP8 + 'format?f=PAU&meta=' + META_PERIODO + '&cp=1');
+  Logger.log('Página de eventos: ' + html.length + ' caracteres; links de evento: ' + (html.match(/event\?e=\d+/g) || []).length);
+  var lista = torneios_(1);
+  Logger.log('Eventos lidos na página 1: ' + lista.length + ' — ' + JSON.stringify(lista.slice(0, 3)));
+  if (!lista.length) { Logger.log('Trecho do HTML: ' + html.slice(html.indexOf('event?e='), html.indexOf('event?e=') + 600)); return; }
+  var ev = torneio_(lista[0].id);
+  Logger.log('Evento ' + ev.nome + ': ' + ev.decks.length + ' listas. 1º: ' + JSON.stringify(ev.decks[0]).slice(0, 300));
+  Logger.log('Classificação do 1º: ' + JSON.stringify(classificar_(ev.decks[0].nomeDeck, ev.decks[0].main, mapaClassificacao_())));
 }
 
 /** Executada pelo gatilho de tempo. */
