@@ -391,6 +391,8 @@ function torneio_(id) {
     var nomeJog = jog ? semTags_(jog[1]) : semTags_(depois.slice(0, 300)).split(/\s{2,}|\|/)[0].slice(0, 40);
     var ranks = antes.match(/>\s*(\d{1,3}(?:-\d{1,3})?)\s*</g);
     var pos = ranks ? ranks[ranks.length - 1].replace(/[<>\s]/g, '') : '';
+    if (!pos) { var dep = depois.match(/>\s*(\d{1,3}(?:-\d{1,3})?)\s*</); if (dep) pos = dep[1]; }
+    if (!pos) pos = String(decks.length + 1); // ordem em que aparecem na página
     vistos[a.d] = 1;
     decks.push({ d: a.d, nomeDeck: a.nome, jogador: nomeJog || '?', pos: pos });
   });
@@ -490,7 +492,8 @@ function chaveNome_(s) {
   return norm_(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(function (t) { return t && t !== 'mono' && t !== 'the'; })
     .map(function (t) { return CORES_PAL[t] || t; }).sort().join(' ');
 }
-function posNum_(p) { var m = String(p || '').match(/\d+/); return m ? Number(m[0]) : 99; }
+// posição desconhecida conta como dentro do Top 8 (o mtgtop8 já lista os melhores primeiro)
+function posNum_(p) { var m = String(p || '').match(/\d+/); return m ? Number(m[0]) : 0; }
 
 function lerTexto_(txt) { // "4 Carta" ... "Sideboard" ... -> vetor do main
   var v = {}, side = false;
