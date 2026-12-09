@@ -104,6 +104,7 @@
       T = t; offset = t.agora - Date.now();
       if (mudouRodada) rodadaVista = t.rodada;
       if (!silencioso && t.status === "inscricoes" && !t.eu) aba = "mesa";
+      if (!silencioso && t.status === "encerrado") aba = "res";
       render();
       clearInterval(refreshId);
       if (t.status !== "encerrado") refreshId = setInterval(function () { if (!document.hidden && !bloqueioRefresh()) abrirTorneio(T.id, true); }, 15000);
@@ -122,6 +123,8 @@
     var t = T;
     var sub = t.status === "andamento" ? "Rodada " + t.rodada + " de " + t.rodadas + " • suíço" : t.status === "top" ? t.faseNome : t.status === "inscricoes" ? plural(t.inscritos.length, "jogador inscrito", "jogadores inscritos") : "Encerrado • " + plural(t.inscritos.length, "jogador", "jogadores");
     var abas = [["mesa", t.status === "inscricoes" ? "Inscrição" : "Minha mesa"], ["pares", "Pareamentos"], ["class", "Classificação"], ["jog", "Jogadores"]];
+    // resumo com gráficos: no fim do torneio (ou antes, só para o organizador)
+    if (t.status === "encerrado" || (t.organizador && t.status !== "inscricoes")) abas.splice(t.status === "encerrado" ? 0 : 3, 0, ["res", "📊 Resumo"]);
     if (t.organizador) abas.push(["org", "Organizar"]);
     if (t.status === "inscricoes" && aba === "pares") aba = "mesa";
     app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Torneios</a></p>' +
@@ -130,7 +133,7 @@
       '<div class="scroller tabsbar" role="tablist">' + abas.map(function (a) { return '<button type="button" class="fbtn" role="tab" data-aba="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + "</button>"; }).join("") + "</div>" +
       '<div id="painel"></div></section>';
     app.querySelector(".tabsbar").addEventListener("click", function (e) { var b = e.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; render(); } });
-    ({ mesa: painelMesa, pares: painelPares, class: painelClass, jog: painelJog, org: painelOrg }[aba] || painelMesa)();
+    ({ mesa: painelMesa, pares: painelPares, class: painelClass, jog: painelJog, org: painelOrg, res: painelResumo }[aba] || painelMesa)();
     iniciarTimer();
   }
 
@@ -210,16 +213,38 @@
     var mesas = t.mesas.filter(function (m) { return m.rodada === rodadaVista; });
     var faltam = mesas.filter(function (m) { return m.status !== "reportada"; }).length;
     var euId = t.eu && t.eu.id;
-    p.innerHTML = '<div class="scroller" id="rodBtns" style="margin-bottom:10px">' + rods.map(function (r) { return '<button type="button" class="fbtn" data-r="' + r + '" aria-pressed="' + (r === rodadaVista) + '">' + esc(rodadaNome(r)) + "</button>"; }).join("") + "</div>" +
+    var podeAjustar = t.organizador && t.status === "andamento" && rodadaVista === t.rodada;
+    var naRodada = [];
+    if (podeAjustar) mesas.forEach(function (m) { naRodada.push({ id: m.j1, n: m.n1 }); if (m.j2) naRodada.push({ id: m.j2, n: m.n2 }); });
+    naRodada.sort(function (a, b) { return a.n.localeCompare(b.n); });
+    var opts = naRodada.map(function (j) { return '<option value="' + esc(j.id) + '">' + esc(j.n) + "</option>"; }).join("");
+    var ajuste = podeAjustar ? '<div class="chart ajuste"><h3 class="mh">Ajustar pareamento</h3><p class="hint" style="margin:0 0 8px">Coloque dois jogadores frente a frente. Os antigos oponentes deles passam a jogar entre si (ou um fica com o bye). Só mesas sem resultado.</p>' +
+      '<div class="saverow"><select id="pmX"><option value="">Jogador…</option>' + opts + '</select><span class="vsx">x</span><select id="pmY"><option value="">Jogador…</option>' + opts + '</select><button type="button" class="btn sm" id="pmBtn">Parear</button></div></div>' : "";
+    p.innerHTML = '<div class="scroller" id="rodBtns" style="margin-bottom:10px">' + rods.map(function (r) { return '<button type="button" class="fbtn" data-r="' + r + '" aria-pressed="' + (r === rodadaVista) + '">' + esc(rodadaNome(r)) + "</button>"; }).join("") + "</div>" + ajuste +
       '<div class="chart"><p class="hint" style="margin:0 0 8px">' + (faltam ? plural(faltam, "mesa sem resultado", "mesas sem resultado") : "Todos os resultados registrados ✓") + (t.organizador ? " • toque numa mesa para corrigir" : "") + "</p>" +
       '<ul class="mesas">' + mesas.map(function (m) {
         var minha = euId && (m.j1 === euId || m.j2 === euId);
         var r = m.status === "reportada";
         return '<li class="mesa' + (minha ? " minha" : "") + (r ? "" : " aberta") + '" data-m="' + esc(m.id) + '"><span class="mnum">' + m.mesa + '</span><span class="mj' + (r && m.v1 > m.v2 ? " venc" : "") + '">' + esc(m.n1) + '</span><span class="mpl">' + (m.j2 ? (r ? m.v1 + " - " + m.v2 + (m.e ? " - " + m.e : "") : "vs") : "BYE") + '</span><span class="mj r' + (r && m.v2 > m.v1 ? " venc" : "") + '">' + esc(m.n2 || "") + "</span></li>" +
-          (t.organizador && m.j2 ? '<li class="mesa-edit" data-ed="' + esc(m.id) + '" hidden><div class="seg rep sm">' + PLACARES.filter(function (x) { return !(m.fase !== "suico" && x[0] === x[1]); }).map(function (x) { return '<button type="button" data-p="' + x.join(",") + '">' + (x[0] === x[1] ? "Empate" : x[0] + "-" + x[1]) + "</button>"; }).join("") + "</div></li>" : "");
+          (t.organizador && m.j2 ? '<li class="mesa-edit" data-ed="' + esc(m.id) + '" hidden><div class="seg rep sm">' + PLACARES.filter(function (x) { return !(m.fase !== "suico" && x[0] === x[1]); }).map(function (x) { return '<button type="button" data-p="' + x.join(",") + '">' + (x[0] === x[1] ? "Empate" : x[0] + "-" + x[1]) + "</button>"; }).join("") + "</div>" +
+            (r ? '<button type="button" class="linkbtn limpar" data-limpar="' + esc(m.id) + '">Limpar resultado</button>' : "") + "</li>" : "");
       }).join("") + "</ul></div>";
     $("rodBtns").addEventListener("click", function (e) { var b = e.target.closest("[data-r]"); if (b) { rodadaVista = +b.dataset.r; painelPares(); } });
+    var pmBtn = $("pmBtn");
+    if (pmBtn) pmBtn.addEventListener("click", function () {
+      var x = $("pmX").value, y = $("pmY").value;
+      if (!x || !y || x === y) { toast("Escolha dois jogadores diferentes"); return; }
+      pmBtn.disabled = true;
+      PD.enviar({ action: "torParearManual", id: t.id, x: x, y: y }).then(function () { toast("Pareamento ajustado"); return abrirTorneio(t.id, true); })
+        .catch(function (err) { toast(err.message); pmBtn.disabled = false; });
+    });
     if (t.organizador) p.querySelector(".mesas").addEventListener("click", function (e) {
+      var lp = e.target.closest("[data-limpar]");
+      if (lp) {
+        lp.disabled = true;
+        PD.enviar({ action: "torReportar", id: t.id, mesa: lp.dataset.limpar, limpar: true }).then(function () { toast("Resultado limpo"); return abrirTorneio(t.id, true); }).catch(function (err) { toast(err.message); lp.disabled = false; });
+        return;
+      }
       var b = e.target.closest("[data-p]");
       if (b) { var ed = b.closest("[data-ed]"), m = t.mesas.find(function (x) { return x.id === ed.dataset.ed; }); var x = b.dataset.p.split(",").map(Number); reportar(m, x[0], x[1], x[2], b); return; }
       var li = e.target.closest("[data-m]"); if (!li) return;
@@ -241,6 +266,63 @@
         var eu = t.eu && t.eu.id === c.id;
         return '<tr class="' + (eu ? "eu" : "") + (c.drop ? " dropou" : "") + '"><td>' + c.pos + '</td><th class="rowh">' + esc(c.nick) + (c.drop ? " <small>(drop)</small>" : "") + "</th><td><b>" + c.pts + "</b></td><td>" + c.v + "-" + c.d + "-" + c.e + "</td><td>" + c.omw.toFixed(1) + "</td><td>" + c.gw.toFixed(1) + "</td><td>" + c.ogw.toFixed(1) + "</td>" + (mostrarDeck ? "<td>" + esc(c.deck || "—") + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div><p class=\"chart-note\">Classificação do suíço. Desempates: OMW%, GW% e OGW% (mínimo 33%).</p>";
+  }
+
+  /* ---------- Resumo (gráficos do torneio) ---------- */
+  function barraWDL(nome, w, d, e, extra) {
+    var n = w + d + e; if (!n) return "";
+    var seg = [[w, "var(--g)", "vitórias"], [e, "var(--tie)", "empates"], [d, "var(--accent)", "derrotas"]].map(function (x) {
+      return x[0] ? '<i style="width:' + (x[0] / n * 100) + "%;background:" + x[1] + '" title="' + x[0] + " " + x[2] + '"></i>' : "";
+    }).join("");
+    return '<div class="wr-row"><span class="wr-name">' + esc(nome) + '</span><span class="wr-track">' + seg + '</span><span class="wr-num"><b>' + Math.round(w / n * 100) + "%</b><small>" + w + "-" + d + "-" + e + (extra || "") + "</small></span></div>";
+  }
+  function painelResumo() {
+    var t = T, p = $("painel");
+    var jogadas = t.mesas.filter(function (m) { return m.status === "reportada"; });
+    if (!jogadas.length) { p.innerHTML = '<div class="muted-box">O resumo aparece depois que houver resultados.</div>'; return; }
+    var deckDe = {}; t.inscritos.forEach(function (i) { deckDe[i.id] = i.deck || "Deck não informado"; });
+    var mostrarDeck = t.status === "encerrado" || t.organizador;
+    var cls = t.classificacao.filter(function (c) { return c.v + c.d + c.e > 0; });
+    var rodadasJogadas = []; t.mesas.forEach(function (m) { if (m.fase === "suico" && rodadasJogadas.indexOf(m.rodada) < 0) rodadasJogadas.push(m.rodada); });
+
+    // vencedor: final do top, ou 1º do suíço se não houve top
+    var fin = t.mesas.find(function (m) { return m.fase === "final" && m.status === "reportada"; });
+    var venc = fin ? (fin.v1 > fin.v2 ? { nick: fin.n1, id: fin.j1 } : { nick: fin.n2, id: fin.j2 }) : (t.status === "encerrado" && cls[0] ? { nick: cls[0].nick, id: cls[0].id } : null);
+    var topo = venc ? '<div class="chart campeao">🏆 ' + (fin ? "Campeão" : "Vencedor do suíço") + ": <b>" + esc(venc.nick) + "</b>" + (mostrarDeck ? ' <span class="hint">com ' + esc(deckDe[venc.id]) + "</span>" : "") + "</div>" : "";
+
+    var maxPts = Math.max.apply(null, cls.map(function (c) { return c.pts; })) || 1;
+    var classif = cls.map(function (c) {
+      return '<div class="hbar" style="cursor:default"><span class="hl">' + c.pos + "º " + esc(c.nick) + '</span><span class="ht"><i class="arq" style="width:' + (c.pts / maxPts * 100) + '%"></i></span><span class="hv"><b>' + c.pts + " pts</b><small>" + c.v + "-" + c.d + "-" + c.e + "</small></span></div>";
+    }).join("");
+
+    var html = topo + '<div class="kpirow" style="margin-top:0">' +
+      [[t.inscritos.length, "jogadores"], [rodadasJogadas.length, rodadasJogadas.length === 1 ? "rodada de suíço" : "rodadas de suíço"], [jogadas.filter(function (m) { return m.j2; }).length, "partidas"], [t.top ? "Top " + t.top : "—", "eliminatória"]]
+        .map(function (k) { return '<div class="kpi2"><b>' + k[0] + "</b><span>" + k[1] + "</span></div>"; }).join("") + "</div>" +
+      '<div class="dash"><article class="panel"><header><h2>Pontuação final</h2><p>Pontos no suíço (vitória 3, empate 1) e V-D-E</p></header>' + classif + "</article>";
+
+    if (mostrarDeck) {
+      var meta = {}; t.inscritos.forEach(function (i) { var d = deckDe[i.id]; meta[d] = (meta[d] || 0) + 1; });
+      var mrows = Object.keys(meta).map(function (k) { return [k, meta[k]]; }).sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); });
+      var maxM = mrows[0][1], tot = t.inscritos.length;
+      var desemp = {};
+      jogadas.filter(function (m) { return m.j2; }).forEach(function (m) {
+        [[m.j1, m.v1, m.v2], [m.j2, m.v2, m.v1]].forEach(function (x) {
+          var d = deckDe[x[0]]; desemp[d] = desemp[d] || { w: 0, d: 0, e: 0 };
+          if (x[1] > x[2]) desemp[d].w++; else if (x[1] < x[2]) desemp[d].d++; else desemp[d].e++;
+        });
+      });
+      var drows = Object.keys(desemp).map(function (k) { var o = desemp[k]; o.nome = k; o.n = o.w + o.d + o.e; return o; })
+        .sort(function (a, b) { return b.w / b.n - a.w / a.n || b.n - a.n; });
+      html += '<article class="panel"><header><h2>Metagame do torneio</h2><p>Decks inscritos</p></header>' + mrows.map(function (r) {
+        return '<div class="hbar" style="cursor:default"><span class="hl">' + esc(r[0]) + '</span><span class="ht"><i style="width:' + (r[1] / maxM * 100) + '%"></i></span><span class="hv"><b>' + Math.round(r[1] / tot * 100) + "%</b><small>" + r[1] + "</small></span></div>";
+      }).join("") + "</article>" +
+      '<article class="panel wide"><header><h2>Desempenho por deck</h2><p>Partidas do torneio (suíço + top) — byes não contam</p></header>' +
+      '<div class="legend-mini"><span><i class="sw" style="background:var(--g)"></i> Vitória</span><span><i class="sw" style="background:var(--tie)"></i> Empate</span><span><i class="sw" style="background:var(--accent)"></i> Derrota</span></div>' +
+      drows.map(function (o) { return barraWDL(o.nome, o.w, o.d, o.e, " • " + o.n + " p."); }).join("") + "</article>";
+    } else {
+      html += '<article class="panel"><header><h2>Decks</h2></header><p class="vazio">Os decks aparecem quando o torneio terminar.</p></article>';
+    }
+    p.innerHTML = html + "</div>";
   }
 
   /* ---------- Jogadores ---------- */

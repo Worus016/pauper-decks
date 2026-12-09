@@ -568,3 +568,9 @@ body.det #torHero{display:none}
 .mesa{border-bottom:1px solid var(--line)}
 .mesa-card .vs b{color:var(--ink)}
 .campeao{border-color:var(--gold);background:linear-gradient(180deg, rgba(217,177,92,.14), transparent)}
+.ajuste{margin-bottom:12px}
+.ajuste .saverow{align-items:center;flex-wrap:wrap}
+.ajuste select{flex:1 1 130px}
+.vsx{font-family:"IBM Plex Mono",monospace;color:var(--muted)}
+.limpar{font-size:12.5px;margin-top:6px}
+.panel.wide .wr-row{grid-template-columns:minmax(120px,28%) 1fr 120px}

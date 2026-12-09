@@ -65,9 +65,11 @@ As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.
 - **Inscrição** com o deck que vai jogar (o deck só aparece para os outros depois do fim); o organizador pode adicionar quem não tem conta.
 - **Pareamento suíço** automático: mesma pontuação, sem revanche, bye (vitória 2-0) para o pior colocado que ainda não teve bye. Rodadas automáticas pelo nº de jogadores (ou definidas na criação).
 - **Cronômetro** da rodada para todos (organizador ajusta ±5 min ou reinicia).
+- **Ajustar pareamento** (organizador, em *Pareamentos*): coloque o jogador X contra o Y na rodada atual; os antigos oponentes deles passam a se enfrentar (ou um fica com o bye). *Limpar resultado* desfaz um resultado lançado errado.
 - **Minha mesa**: cada jogador vê o oponente e reporta o resultado (2-0, 2-1, empate, 1-2, 0-2); o organizador corrige qualquer mesa em *Pareamentos*.
 - **Classificação** com desempates oficiais: OMW%, GW% e OGW% (mínimo 33%). Drop a qualquer momento.
 - **Top 2/4/8** em eliminatória (1x8, 4x5, 2x7, 3x6), sem empate, até o campeão.
+- **📊 Resumo**: ao encerrar (inclusive antes do previsto, ex.: depois de 3 rodadas), mostra vencedor, pontuação final, metagame do torneio e desempenho por deck. O organizador vê o resumo durante o torneio.
 - Ao encerrar, todas as partidas entram na aba **Partidas** com o deck de cada jogador.
 
 ## Aba Resultados

@@ -325,6 +325,7 @@ var ACOES = {
   torReportar: function (b) { return torReportar_(usuarioDoToken_(b.token), b); },
   torProxima: function (b) { return torProxima_(usuarioDoToken_(b.token), b); },
   torCronometro: function (b) { return torCronometro_(usuarioDoToken_(b.token), b); },
+  torParearManual: function (b) { return torParearManual_(usuarioDoToken_(b.token), b); },
   torEncerrar: function (b) { return torEncerrar_(usuarioDoToken_(b.token), b); },
   torApagar: function (b) { return torApagar_(usuarioDoToken_(b.token), b); },
 
@@ -1171,6 +1172,11 @@ function torReportar_(u, b) {
   var org = torOrganiza_(u, c.t);
   var meus = c.ins.filter(function (i) { return i.usuario_id === u.id; }).map(function (i) { return i.id; });
   if (!org && meus.indexOf(m.j1) < 0 && meus.indexOf(m.j2) < 0) throw new Error('Só os jogadores desta mesa (ou o organizador) reportam o resultado');
+  if (b.limpar) {
+    torExigeOrg_(u, c.t);
+    torAtualiza_('TorMesas', m.id, { v1: 0, v2: 0, e: 0, status: 'aberta', reportado_por: '', atualizado_em: new Date() });
+    return { limpo: true };
+  }
   var v1 = num_(b.v1), v2 = num_(b.v2), e = num_(b.e);
   if (v1 < 0 || v2 < 0 || e < 0 || v1 > 2 || v2 > 2 || v1 + v2 + e > 3 || (v1 === 2 && v2 === 2)) throw new Error('Placar inválido');
   if (m.fase !== 'suico' && v1 === v2) throw new Error('Na eliminatória não há empate — informe o vencedor');
@@ -1194,6 +1200,38 @@ function torProxima_(u, b) {
   if (t.fase === 'final') return torEncerrar_(u, b);
   torMontaTop_(t, c.ins, c.mesas);
   return { fase: 'top' };
+}
+
+/**
+ * Pareamento manual (organizador): coloca X contra Y na rodada atual do suíço.
+ * Os antigos oponentes de X e Y passam a jogar entre si (ou um deles fica com o bye).
+ * Só vale para mesas ainda sem resultado.
+ */
+function torParearManual_(u, b) {
+  var c = torCarrega_(b.id), t = c.t; torExigeOrg_(u, t);
+  if (t.status !== 'andamento') throw new Error('Só dá para ajustar pareamentos durante o suíço');
+  var x = String(b.x), y = String(b.y);
+  if (!x || !y || x === y) throw new Error('Escolha dois jogadores diferentes');
+  var rodada = c.mesas.filter(function (m) { return m.rodada === t.rodada && m.fase === 'suico'; });
+  function mesaDe(id) { return rodada.filter(function (m) { return m.j1 === id || m.j2 === id; })[0]; }
+  var mx = mesaDe(x), my = mesaDe(y);
+  if (!mx || !my) throw new Error('Os dois jogadores precisam estar pareados nesta rodada');
+  if (mx.id === my.id) return { ok: true, igual: true };
+  [mx, my].forEach(function (m) {
+    if (m.j2 && (m.status === 'reportada' || m.v1 || m.v2 || m.e)) throw new Error('A mesa ' + m.mesa + ' já tem resultado — corrija o resultado antes de mudar o pareamento');
+  });
+  var ox = mx.j1 === x ? mx.j2 : mx.j1; // oponente antigo de X ('' = bye)
+  var oy = my.j1 === y ? my.j2 : my.j1;
+  var agora = new Date();
+  function grava(m, a, bb) {
+    if (!a && bb) { a = bb; bb = ''; }
+    var bye = !bb;
+    torAtualiza_('TorMesas', m.id, { j1: a, j2: bb, v1: bye ? 2 : 0, v2: 0, e: 0, status: bye ? 'reportada' : 'aberta', reportado_por: bye ? 'bye' : '', atualizado_em: agora });
+  }
+  grava(mx, x, y);
+  if (ox || oy) grava(my, ox || oy, ox && oy ? oy : '');
+  else torApagaLinhas_('TorMesas', function (o) { return String(o.id) === my.id; });
+  return { ok: true };
 }
 
 function torCronometro_(u, b) {
