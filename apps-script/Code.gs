@@ -134,12 +134,15 @@ function dadosDoSite_() {
 }
 
 /* ---------------- POST ---------------- */
-var SO_LEITURA = { carregar: 1, torneios: 1, torneio: 1, eu: 1, login: 1, torListar: 1, torVer: 1 };
+// ações que não seguram a trava geral (leituras; a busca do mtgtop8 trava só ao gravar)
+var SO_LEITURA = { carregar: 1, torneios: 1, torneio: 1, eu: 1, login: 1, torListar: 1, torVer: 1, sync: 1 };
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
     var b = JSON.parse(e.postData.contents);
-    if (!SO_LEITURA[b.action]) lock.waitLock(15000);
+    if (!SO_LEITURA[b.action]) {
+      if (!lock.tryLock(30000)) throw new Error('A planilha está ocupada agora. Tente de novo em alguns segundos.');
+    }
     var f = ACOES[b.action];
     if (!f) return json_({ ok: false, erro: 'Ação desconhecida' });
     var r = f(b) || {};
@@ -148,8 +151,25 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, erro: String(err.message || err) });
   } finally {
-    lock.releaseLock();
+    try { lock.releaseLock(); } catch (e) { /* não estava travado */ }
   }
+}
+
+/** Trava a planilha só durante uma gravação curta (usado pela busca do mtgtop8). */
+function comTrava_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('A planilha está ocupada agora. Tente de novo em alguns segundos.');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+/** Impede duas buscas do mtgtop8 ao mesmo tempo, sem travar o resto do site. */
+function buscaOcupada_() {
+  var p = PropertiesService.getScriptProperties(), ini = Number(p.getProperty('SYNC_RODANDO') || 0);
+  return ini && Date.now() - ini < 7 * 60000;
+}
+function marcaBusca_(on) {
+  var p = PropertiesService.getScriptProperties();
+  if (on) p.setProperty('SYNC_RODANDO', String(Date.now())); else p.deleteProperty('SYNC_RODANDO');
 }
 
 var ACOES = {
@@ -209,7 +229,12 @@ var ACOES = {
   },
 
   /* ----- sincronização mtgtop8 ----- */
-  sync: function (b) { admin_(b); return b.reprocessar ? reprocessar_() : sincronizar_(); },
+  sync: function (b) {
+    admin_(b);
+    if (buscaOcupada_()) throw new Error('A busca no mtgtop8 já está rodando. Aguarde alguns minutos.');
+    marcaBusca_(true);
+    try { return b.reprocessar ? reprocessar_() : sincronizar_(); } finally { marcaBusca_(false); }
+  },
 
   associar: function (b) {
     admin_(b);
@@ -719,7 +744,7 @@ function classificar_(nomeTop8, main, mapa) {
 function origem_(cl) { return cl.conf ? 'mtgtop8' : 'mtgtop8~' + cl.pct; }
 
 function sincronizar_() {
-  if (aba_('Decks').getLastRow() < 2) importarDoGithub_();
+  if (aba_('Decks').getLastRow() < 2) comTrava_(importarDoGithub_);
   var props = PropertiesService.getScriptProperties();
   var ignorar = JSON.parse(props.getProperty('IGNORAR') || '[]');
   var feitos = {};
@@ -744,7 +769,7 @@ function sincronizar_() {
   var pendentesEv = eventos.filter(function (e) { return !feitos[String(e.id)]; });
   var mapa = mapaClassificacao_();
   var shL = aba_('Listas'), shP = aba_('Pendentes'), shE = aba_('Eventos');
-  var reclass = SYNC.classificarTudo ? reclassificarPendentes_(mapa, ignorar) : 0;
+  var reclass = SYNC.classificarTudo ? comTrava_(function () { return reclassificarPendentes_(mapa, ignorar); }) : 0;
   var tot = { encontrados: eventos.length, eventos: 0, salvas: reclass, pendentes: 0, falhas: 0, restantes: 0, semLista: 0, erro: '' };
 
   pendentesEv.forEach(function (ev, i) {
@@ -774,9 +799,11 @@ function sincronizar_() {
         pend++;
       }
     });
-    if (linhasL.length) shL.getRange(shL.getLastRow() + 1, 1, linhasL.length, linhasL[0].length).setValues(linhasL);
-    if (linhasP.length) shP.getRange(shP.getLastRow() + 1, 1, linhasP.length, linhasP[0].length).setValues(linhasP);
-    shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date()]);
+    comTrava_(function () {
+      if (linhasL.length) shL.getRange(shL.getLastRow() + 1, 1, linhasL.length, linhasL[0].length).setValues(linhasL);
+      if (linhasP.length) shP.getRange(shP.getLastRow() + 1, 1, linhasP.length, linhasP[0].length).setValues(linhasP);
+      shE.appendRow([ev.id, seguro_(linha_(t.nome, 100)), t.data || ev.data, t.decks.length, salvas, pend, new Date()]);
+    });
     tot.eventos++; tot.salvas += salvas; tot.pendentes += pend;
   });
   var resumo = Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' — ' + tot.encontrados + ' eventos nos últimos ' + SYNC.dias + ' dias, ' +
@@ -880,22 +907,22 @@ function diagnosticar() {
 /** Esquece os eventos já lidos e lê de novo os últimos N dias (não duplica listas). */
 function reprocessar_() {
   var sh = aba_('Eventos');
-  if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+  comTrava_(function () { if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1); });
   CacheService.getScriptCache().removeAll([]); // (cache expira sozinho)
   return sincronizar_();
 }
 /** Rode pelo editor para reler os últimos 30 dias com as regras atuais. */
 function reprocessar() {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return;
-  try { Logger.log(JSON.stringify(reprocessar_())); } finally { lock.releaseLock(); }
+  if (buscaOcupada_()) { Logger.log('A busca já está rodando.'); return; }
+  marcaBusca_(true);
+  try { Logger.log(JSON.stringify(reprocessar_())); } finally { marcaBusca_(false); }
 }
 
 /** Executada pelo gatilho de tempo. */
 function sincronizar() {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return;
-  try { Logger.log(JSON.stringify(sincronizar_())); } finally { lock.releaseLock(); }
+  if (buscaOcupada_()) { Logger.log('A busca já está rodando.'); return; }
+  marcaBusca_(true);
+  try { Logger.log(JSON.stringify(sincronizar_())); } finally { marcaBusca_(false); }
 }
 
 /** Rode UMA vez pelo editor: cria o gatilho que sincroniza a cada 3 horas. */
