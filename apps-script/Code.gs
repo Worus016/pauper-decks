@@ -10,6 +10,7 @@
  *   Pendentes  – listas do mtgtop8 cujo arquétipo ainda não tem deck associado
  *   Usuarios   – contas do site (senha guardada só como hash; a 1ª conta vira admin)
  *   TorEventos, TorInscritos, TorMesas – torneios organizados pelo site (estilo Companion)
+ *   Ligas      – ligas com várias etapas (cada etapa é um torneio do site) e ranking geral
  *
  * SINCRONIZAÇÃO AUTOMÁTICA: rode uma vez a função instalarSincronizacao
  *
@@ -28,7 +29,8 @@ var ABAS = {
   Partidas: ['id', 'data', 'jogador', 'deck', 'oponente', 'resultado', 'placar', 'evento', 'registrado_em', 'chave', 'usuario_id'],
   Usuarios: ['id', 'nick', 'hash', 'sal', 'papel', 'status', 'criado_em', 'ultimo_login'],
   TorEventos: ['id', 'nome', 'data', 'status', 'rodadas', 'top', 'tempo', 'rodada', 'fase', 'inicio_rodada', 'criador_id', 'criador', 'criado_em', 'exportado', 'local'],
-  TorInscritos: ['id', 'torneio_id', 'usuario_id', 'nick', 'deck', 'drop', 'criado_em'],
+  TorInscritos: ['id', 'torneio_id', 'usuario_id', 'nick', 'deck', 'drop', 'criado_em', 'lista'],
+  Ligas: ['id', 'nome', 'etapas', 'torneios', 'criador_id', 'criador', 'criado_em'],
   TorMesas: ['id', 'torneio_id', 'rodada', 'fase', 'mesa', 'j1', 'j2', 'v1', 'v2', 'e', 'status', 'reportado_por', 'atualizado_em'],
   Historico: ['data', 'texto']
 };
@@ -149,7 +151,7 @@ function dadosDoSite_() {
 
 /* ---------------- POST ---------------- */
 // ações que não seguram a trava geral (leituras; a busca do mtgtop8 trava só ao gravar)
-var SO_LEITURA = { carregar: 1, torneios: 1, torneio: 1, eu: 1, login: 1, torListar: 1, torVer: 1, sync: 1 };
+var SO_LEITURA = { carregar: 1, torneios: 1, torneio: 1, eu: 1, login: 1, torListar: 1, torVer: 1, sync: 1, ligaListar: 1, ligaVer: 1 };
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
@@ -433,6 +435,16 @@ var ACOES = {
   torEditar: function (b) { return torEditar_(usuarioDoToken_(b.token), b); },
   torEncerrar: function (b) { return torEncerrar_(usuarioDoToken_(b.token), b); },
   torApagar: function (b) { return torApagar_(usuarioDoToken_(b.token), b); },
+  torLista: function (b) { return torLista_(usuarioDoToken_(b.token), b); },
+
+  /* ----- ligas (várias etapas = torneios do site, ranking geral) ----- */
+  ligaListar: function (b) { return ligaListar_(usuarioDoToken_(b.token)); },
+  ligaVer: function (b) { return ligaVer_(usuarioDoToken_(b.token), b.id); },
+  ligaCriar: function (b) { return ligaCriar_(usuarioDoToken_(b.token), b); },
+  ligaEditar: function (b) { return ligaEditar_(usuarioDoToken_(b.token), b); },
+  ligaVincular: function (b) { return ligaVincular_(usuarioDoToken_(b.token), b); },
+  ligaCriarEtapa: function (b) { return ligaCriarEtapa_(usuarioDoToken_(b.token), b); },
+  ligaApagar: function (b) { return ligaApagar_(usuarioDoToken_(b.token), b); },
 
   /* ----- contas ----- */
   cadastrar: function (b) {
@@ -1248,7 +1260,7 @@ function torVer_(u, id) {
   var r = torResumo_(t, c.ins, u);
   r.inicio_rodada = t.inicio_rodada;
   r.agora = Date.now();
-  r.eu = eu ? { id: eu.id, deck: eu.deck, drop: eu.drop } : null;
+  r.eu = eu ? { id: eu.id, deck: eu.deck, drop: eu.drop, lista: String(eu.lista || '') } : null;
   r.inscritos = c.ins.map(function (i) { return { id: i.id, nick: i.nick, deck: i.deck, drop: i.drop, conta: !!i.usuario_id }; });
   r.mesas = mesas;
   r.classificacao = torClassificacao_(c.ins, c.mesas);
@@ -1270,10 +1282,11 @@ function torCriar_(u, b) {
 function torInscrever_(u, b) {
   var c = torCarrega_(b.id);
   var deck = seguro_(linha_(b.deck, 50));
+  var lista = b.lista === undefined ? undefined : listaLimpa_(b.lista);
   var eu = c.ins.filter(function (i) { return i.usuario_id === u.id; })[0];
-  if (eu) { torAtualiza_('TorInscritos', eu.id, { deck: deck }); return { id: eu.id }; }
+  if (eu) { var campos = { deck: deck }; if (lista !== undefined) campos.lista = lista; torAtualiza_('TorInscritos', eu.id, campos); return { id: eu.id }; }
   if (c.t.status !== 'inscricoes') throw new Error('As inscrições deste torneio já fecharam');
-  var i = { id: Utilities.getUuid().slice(0, 10), torneio_id: c.t.id, usuario_id: u.id, nick: seguro_(u.nick), deck: deck, drop: '', criado_em: new Date() };
+  var i = { id: Utilities.getUuid().slice(0, 10), torneio_id: c.t.id, usuario_id: u.id, nick: seguro_(u.nick), deck: deck, drop: '', criado_em: new Date(), lista: lista || '' };
   torInsere_('TorInscritos', [i]);
   return { id: i.id };
 }
@@ -1433,4 +1446,159 @@ function torApagar_(u, b) {
   torApagaLinhas_('TorMesas', function (o) { return String(o.torneio_id) === c.t.id; });
   torApagaLinhas_('TorInscritos', function (o) { return String(o.torneio_id) === c.t.id; });
   torApagaLinhas_('TorEventos', function (o) { return String(o.id) === c.t.id; });
+}
+
+
+/* =====================================================================
+ * LIGAS — várias etapas (padrão 6); cada etapa é um torneio da aba Torneios.
+ *   Ranking geral = soma do suíço de todas as etapas vinculadas
+ *   (vitória 3, empate 1, bye 3), com OMW%, GW% e OGW% calculados
+ *   sobre todas as partidas da liga. O top cut não soma pontos.
+ *   Jogadores são ligados pela conta do site (ou pelo nick, se não tiver conta).
+ *   Editam: quem criou a liga e os admins.
+ * ===================================================================== */
+function listaLimpa_(v) { return txt_(v, 6000).split('\n').map(function (l) { return seguro_(l.trim()); }).join('\n').trim(); }
+
+/** Salva a lista de um inscrito: o próprio jogador ou o organizador do torneio. */
+function torLista_(u, b) {
+  var c = torCarrega_(b.id);
+  var i = c.ins.filter(function (x) { return x.id === String(b.inscrito); })[0];
+  if (!i) throw new Error('Inscrição não encontrada');
+  if (i.usuario_id !== u.id && !torOrganiza_(u, c.t)) throw new Error('Só o próprio jogador ou o organizador pode mudar esta lista');
+  var campos = { lista: listaLimpa_(b.lista) };
+  if (b.deck !== undefined) campos.deck = seguro_(linha_(b.deck, 50));
+  torAtualiza_('TorInscritos', i.id, campos);
+}
+
+function ligaCarrega_(id) {
+  var l = ler_('Ligas').filter(function (x) { return String(x.id) === String(id); })[0];
+  if (!l) throw new Error('Liga não encontrada');
+  l.id = String(l.id); l.etapas = Math.max(1, num_(l.etapas) || 6);
+  var tor = []; try { tor = JSON.parse(l.torneios || '[]'); } catch (e) { tor = []; }
+  l.torneios = []; for (var i = 0; i < l.etapas; i++) l.torneios.push(tor[i] ? String(tor[i]) : '');
+  return l;
+}
+function ligaOrganiza_(u, l) { return u.papel === 'admin' || String(l.criador_id) === u.id; }
+function ligaExigeOrg_(u, l) { if (!ligaOrganiza_(u, l)) throw new Error('Só quem criou a liga (ou um admin) pode fazer isso'); }
+function ligaSalvaTorneios_(l) { torAtualiza_('Ligas', l.id, { torneios: JSON.stringify(l.torneios) }); }
+function chaveJog_(i) { return i.usuario_id ? 'u:' + i.usuario_id : 'n:' + norm_(i.nick); }
+
+function ligaListar_(u) {
+  var tev = {}; ler_('TorEventos').forEach(function (t) { tev[String(t.id)] = t; });
+  var ligas = ler_('Ligas').map(function (x) {
+    var l = ligaCarrega_(x.id);
+    var vinc = l.torneios.filter(function (t) { return t && tev[t]; });
+    return { id: l.id, nome: l.nome, etapas: l.etapas, vinculadas: vinc.length,
+      encerradas: vinc.filter(function (t) { return tev[t].status === 'encerrado'; }).length,
+      criador: l.criador, organizador: ligaOrganiza_(u, l), criado_em: dataISO_(l.criado_em) };
+  });
+  ligas.sort(function (a, b) { return String(b.criado_em).localeCompare(String(a.criado_em)); });
+  return { ligas: ligas };
+}
+
+function ligaVer_(u, id) {
+  var l = ligaCarrega_(id), org = ligaOrganiza_(u, l);
+  var todosT = ler_('TorEventos'), tev = {}; todosT.forEach(function (t) { tev[String(t.id)] = t; });
+  var jog = {}, insG = [], mesasG = [], etapas = [];
+  l.torneios.forEach(function (tid, k) {
+    var e = { n: k + 1, torneio: '', nome: '', data: '', local: '', status: '', rodada: 0, rodadas: 0, jogadores: 0, campeao: '', classificacao: [] };
+    if (!tid || !tev[tid]) { etapas.push(e); return; }
+    var c = torCarrega_(tid), t = c.t;
+    var verDeck = t.status === 'encerrado' || org || torOrganiza_(u, t);
+    e.torneio = t.id; e.nome = t.nome; e.data = dataISO_(t.data); e.local = String(t.local || ''); e.status = t.status;
+    e.rodada = t.rodada; e.rodadas = t.rodadas; e.jogadores = c.ins.length; e.organizador = torOrganiza_(u, t);
+    var chave = {};
+    c.ins.forEach(function (i) {
+      var kj = chaveJog_(i); chave[i.id] = kj;
+      if (!jog[kj] || i.usuario_id) jog[kj] = { id: kj, nick: String(i.nick) };
+    });
+    var fin = c.mesas.filter(function (m) { return m.fase === 'final' && m.status === 'reportada'; })[0];
+    if (fin) e.campeao = chave[fin.v1 > fin.v2 ? fin.j1 : fin.j2] || '';
+    var cls = torClassificacao_(c.ins, c.mesas), porIns = {};
+    c.ins.forEach(function (i) { porIns[i.id] = i; });
+    e.classificacao = cls.map(function (x) {
+      var i = porIns[x.id], meu = i.usuario_id === u.id, ver = verDeck || meu;
+      return { jogador: chave[x.id], inscrito: x.id, pos: x.pos, pts: x.pts, v: x.v, d: x.d, e: x.e, drop: x.drop,
+        deck: ver ? String(i.deck || '') : '', lista: ver ? String(i.lista || '') : '', oculto: !ver && !!(i.deck || i.lista),
+        editar: meu || e.organizador };
+    });
+    if (!fin && t.status === 'encerrado' && cls[0] && cls[0].v + cls[0].d + cls[0].e > 0) e.campeao = chave[cls[0].id];
+    // partidas do suíço para o ranking geral (ids trocados pela chave do jogador)
+    c.ins.forEach(function (i) { insG.push({ id: chave[i.id], nick: i.nick, deck: '', drop: 0 }); });
+    c.mesas.forEach(function (m) {
+      if (m.fase !== 'suico' || m.status !== 'reportada') return;
+      mesasG.push({ fase: 'suico', status: 'reportada', j1: chave[m.j1], j2: m.j2 ? chave[m.j2] : '', v1: m.v1, v2: m.v2, e: m.e });
+    });
+    etapas.push(e);
+  });
+  var unicos = {}; insG = insG.filter(function (i) { if (unicos[i.id]) return false; unicos[i.id] = 1; i.nick = jog[i.id].nick; return true; });
+  var geral = torClassificacao_(insG, mesasG).map(function (x) {
+    x.jogador = x.id; delete x.id; delete x.deck; delete x.drop;
+    x.etapas = etapas.map(function (e) { var c = e.classificacao.filter(function (y) { return y.jogador === x.jogador; })[0]; return c ? c.pts : null; });
+    x.jogadas = x.etapas.filter(function (p) { return p !== null; }).length;
+    x.titulos = etapas.filter(function (e) { return e.campeao === x.jogador; }).length;
+    return x;
+  });
+  // torneios que o organizador pode vincular (não usados por nenhuma liga)
+  var livres = [];
+  if (org) {
+    var usados = {}; ler_('Ligas').forEach(function (x) { ligaCarrega_(x.id).torneios.forEach(function (t) { if (t) usados[t] = 1; }); });
+    livres = todosT.filter(function (t) { return !usados[String(t.id)]; }).map(function (t) { return { id: String(t.id), nome: t.nome, data: dataISO_(t.data), status: t.status }; })
+      .sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
+  }
+  var nomes = {}; Object.keys(jog).forEach(function (k) { nomes[k] = jog[k].nick; });
+  return { id: l.id, nome: l.nome, etapas: etapas, criador: l.criador, organizador: org, geral: geral, jogadores: nomes, livres: livres, eu: 'u:' + u.id };
+}
+
+function ligaCriar_(u, b) {
+  var nome = seguro_(linha_(b.nome, 80));
+  if (!nome) throw new Error('Dê um nome à liga');
+  var n = Math.max(1, Math.min(20, num_(b.etapas) || 6));
+  var l = { id: Utilities.getUuid().slice(0, 10), nome: nome, etapas: n, torneios: JSON.stringify([]), criador_id: u.id, criador: u.nick, criado_em: new Date() };
+  torInsere_('Ligas', [l]);
+  return { id: l.id };
+}
+
+function ligaEditar_(u, b) {
+  var l = ligaCarrega_(b.id); ligaExigeOrg_(u, l);
+  var campos = {};
+  if (b.nome !== undefined) { var nome = seguro_(linha_(b.nome, 80)); if (!nome) throw new Error('Dê um nome à liga'); campos.nome = nome; }
+  if (b.etapas !== undefined) {
+    var n = Math.max(1, Math.min(20, num_(b.etapas) || l.etapas));
+    if (l.torneios.slice(n).some(String)) throw new Error('Desvincule os torneios das etapas que vão sair antes de diminuir');
+    campos.etapas = n; campos.torneios = JSON.stringify(l.torneios.slice(0, n));
+  }
+  torAtualiza_('Ligas', l.id, campos);
+}
+
+function ligaVincular_(u, b) {
+  var l = ligaCarrega_(b.id); ligaExigeOrg_(u, l);
+  var k = num_(b.etapa) - 1;
+  if (k < 0 || k >= l.etapas) throw new Error('Etapa inválida');
+  var tid = String(b.torneio || '');
+  if (tid) {
+    if (!ler_('TorEventos').some(function (t) { return String(t.id) === tid; })) throw new Error('Torneio não encontrado');
+    ler_('Ligas').forEach(function (x) {
+      var o = ligaCarrega_(x.id);
+      if (o.torneios.some(function (t, i) { return t === tid && !(o.id === l.id && i === k); })) throw new Error('Esse torneio já está em outra etapa' + (o.id === l.id ? '' : ' (liga ' + o.nome + ')'));
+    });
+  }
+  l.torneios[k] = tid;
+  ligaSalvaTorneios_(l);
+}
+
+function ligaCriarEtapa_(u, b) {
+  var l = ligaCarrega_(b.id); ligaExigeOrg_(u, l);
+  var k = num_(b.etapa) - 1;
+  if (k < 0 || k >= l.etapas) throw new Error('Etapa inválida');
+  if (l.torneios[k]) throw new Error('Essa etapa já tem torneio');
+  var r = torCriar_(u, { nome: l.nome + ' — Etapa ' + (k + 1), local: b.local, data: b.data, rodadas: b.rodadas, top: b.top, tempo: b.tempo });
+  l.torneios[k] = r.id;
+  ligaSalvaTorneios_(l);
+  return { torneio: r.id };
+}
+
+function ligaApagar_(u, b) {
+  var l = ligaCarrega_(b.id); ligaExigeOrg_(u, l);
+  torApagaLinhas_('Ligas', function (o) { return String(o.id) === l.id; });
 }

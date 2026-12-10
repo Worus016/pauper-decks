@@ -72,6 +72,15 @@ As partidas ficam numa planilha Google. Configuração em [`apps-script/LEIA-ME.
 - **📊 Resumo**: ao encerrar (inclusive antes do previsto, ex.: depois de 3 rodadas), mostra vencedor, pontuação final, metagame do torneio e desempenho por deck. O organizador vê o resumo durante o torneio.
 - Ao encerrar, todas as partidas entram na aba **Partidas** com o deck de cada jogador.
 
+## Aba Liga
+
+`liga.html` — ligas com várias **etapas** (padrão 6, ex.: *Liga Pauper do Contestado*). Cada etapa é um torneio da aba **Torneios** (inscrição com deck, suíço, cada jogador reporta a mesa); a liga junta tudo:
+
+- **Ranking geral**: soma dos pontos do suíço de todas as etapas (vitória 3, empate 1, bye 3; top cut não soma), pontos por etapa (E1…E6), etapas vencidas e desempates OMW%, GW% e OGW% sobre todas as partidas da liga. Jogadores ligados pela conta (ou pelo nick, se o organizador inscreveu alguém sem conta).
+- **Etapas**: data, local, situação, campeão e top 4 de cada uma, com link para o torneio.
+- **Decks e listas**: deck de cada jogador em cada etapa e a lista com as cartas do **Scryfall**, mais o metagame da liga. O deck fica oculto para os outros até a etapa terminar. O jogador envia a lista na inscrição do torneio (campo novo) ou depois, pela liga; o organizador também pode lançar.
+- **Organizar** (quem criou a liga e admins): criar o torneio de cada etapa direto da liga, vincular um torneio que já existe, desvincular, renomear, mudar o nº de etapas e apagar a liga (os torneios ficam).
+
 ## Aba Resultados
 
 `torneios.html` — eventos de Pauper do **mtgtop8.com** (presenciais e MTGO, com filtro Brasil), lidos pela planilha. Para cada lista: colocação, jogador, arquétipo do mtgtop8, lista completa, **associação com um deck da sua classificação** (pelo nome ou comparando com listas salvas) e botão para **salvar no deck**. Mostra também o metagame do evento.
@@ -96,10 +105,12 @@ data/decks.js     ← os dados
 apps-script/      script da planilha + instruções
 partidas.html     aba Partidas
 organizador.html  aba Torneios (suíço + top cut)
+liga.html         aba Liga (etapas + ranking geral)
+assets/liga.js    lógica da aba Liga
 assets/organizador.js lógica dos torneios
 torneios.html     aba Resultados (mtgtop8)
 assets/decklist.js leitura de listas + Scryfall
 assets/auth.js     login, cadastro e usuários
 ```
 
-> Ao mudar CSS/JS ou `data/decks.js`, atualize o número `?v=...` nos links de `index.html` e `partidas.html` para que os navegadores baixem a versão nova (evita layout quebrado por cache).
+> Ao mudar CSS/JS ou `data/decks.js`, atualize o número `?v=...` nos links de todas as páginas `.html` para que os navegadores baixem a versão nova (evita layout quebrado por cache).
