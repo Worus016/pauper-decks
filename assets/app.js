@@ -463,7 +463,11 @@
     var j = sfFila.shift();
     fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(j.n.split(" // ")[0]))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (c) { SF[j.n] = c && c.object === "card" ? c : null; j.cb(SF[j.n]); })
+      .then(function (c) {
+        if (!c || c.object !== "card") return null;
+        return Decklist.arteAntiga(j.n).then(function (a) { if (a) c.arte = a; return c; });
+      })
+      .then(function (c) { SF[j.n] = c || null; j.cb(SF[j.n]); })
       .catch(function () { SF[j.n] = null; j.cb(null); })
       .then(function () { setTimeout(function () { sfOcupado = false; bombear(); }, 120); });
   }
@@ -477,14 +481,15 @@
     scryfall(nome, function (c) {
       if (cartaAtual !== nome) return;
       if (!c) { pv.innerHTML = '<h3 class="pv-name">' + esc(nome) + '</h3><p class="pv-status">Carta não encontrada no Scryfall (ou a rede falhou).</p>'; return; }
-      var f = c.card_faces || null, img = (c.image_uris && c.image_uris.normal) || (f && f[0].image_uris && f[0].image_uris.normal) || "";
+      var f = c.card_faces || null, img = c.arte ? c.arte.img : ((c.image_uris && c.image_uris.normal) || (f && f[0].image_uris && f[0].image_uris.normal) || "");
       var txt = c.oracle_text || (f ? f.map(function (x) { return x.oracle_text || ""; }).filter(Boolean).join("\n—\n") : "");
       var custo = c.mana_cost || (f ? f[0].mana_cost : "");
       pv.innerHTML = (img ? '<img class="pv-img" src="' + esc(img) + '" alt="Carta ' + esc(c.name) + '" loading="lazy">' : "") +
         '<h3 class="pv-name">' + esc(c.name) + "</h3>" + (custo ? "<div>" + Decklist.manaHTML(custo) + "</div>" : "") +
         (c.type_line ? '<div class="pv-type">' + esc(c.type_line) + "</div>" : "") + (txt ? '<div class="pv-text">' + esc(txt) + "</div>" : "") +
         (c.power !== undefined && c.toughness !== undefined ? '<div class="pv-pt">' + esc(c.power) + "/" + esc(c.toughness) + "</div>" : "") +
-        (c.scryfall_uri ? '<a class="pv-link" href="' + esc(c.scryfall_uri) + '" target="_blank" rel="noopener">Ver no Scryfall ↗</a>' : "");
+        (c.arte && c.arte.set ? '<div class="pv-set">Arte original: ' + esc(c.arte.set) + (c.arte.ano ? " (" + esc(c.arte.ano) + ")" : "") + "</div>" : "") +
+        (c.scryfall_uri ? '<a class="pv-link" href="' + esc((c.arte && c.arte.u) || c.scryfall_uri) + '" target="_blank" rel="noopener">Ver no Scryfall ↗</a>' : "");
     });
   }
 

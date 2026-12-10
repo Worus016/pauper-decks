@@ -108,6 +108,39 @@ window.Decklist = (function () {
   }
   function info(n) { return cache[ck(n)] || cache[ck(String(n).split(" // ")[0])]; }
 
+  /* arte mais antiga: busca todas as artes da carta em ordem de lançamento e pega a primeira
+     (prefere impressão em papel; cartas só do MTGO caem na mais antiga digital) */
+  var ARTE_KEY = "pauper_arte_antiga_v1", artes = {}, filaArte = [], arteOcupado = false;
+  try { artes = JSON.parse(localStorage.getItem(ARTE_KEY) || "{}"); } catch (e) { artes = {}; }
+  function imgDe(c) {
+    var f = c.card_faces && c.card_faces[0];
+    var u = c.image_uris || (f && f.image_uris) || {};
+    return u.normal || u.large || "";
+  }
+  function arteAntiga(nome) {
+    var k = ck(String(nome).split(" // ")[0]);
+    if (artes[k]) return Promise.resolve(artes[k]);
+    return new Promise(function (ok) { filaArte.push({ k: k, n: String(nome).split(" // ")[0], ok: ok }); bombearArte(); });
+  }
+  function bombearArte() {
+    if (arteOcupado || !filaArte.length) return;
+    arteOcupado = true;
+    var j = filaArte.shift();
+    if (artes[j.k]) { arteOcupado = false; j.ok(artes[j.k]); bombearArte(); return; }
+    var q = '!"' + j.n.replace(/"/g, "") + '"';
+    fetch("https://api.scryfall.com/cards/search?unique=art&order=released&dir=asc&q=" + encodeURIComponent(q), { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        var lista = (r && r.data || []).filter(function (c) { return imgDe(c); });
+        var c = lista.filter(function (x) { return !x.digital; })[0] || lista[0];
+        var v = c ? { img: imgDe(c), u: c.scryfall_uri || "", set: c.set_name || "", ano: (c.released_at || "").slice(0, 4), c: c } : null;
+        if (v) { artes[j.k] = { img: v.img, u: v.u, set: v.set, ano: v.ano }; try { localStorage.setItem(ARTE_KEY, JSON.stringify(artes)); } catch (e) { /* cheio */ } }
+        j.ok(v);
+      })
+      .catch(function () { j.ok(null); })
+      .then(function () { setTimeout(function () { arteOcupado = false; bombearArte(); }, 110); });
+  }
+
   /* ---------- exibição ---------- */
   function manaHTML(cost) {
     if (!cost) return "";
@@ -184,8 +217,8 @@ window.Decklist = (function () {
       else { img.hidden = false; img.src = i.img; img.alt = nome; a.href = i.u; a.hidden = false; }
       pop.hidden = false;
     }
-    var i = info(nome);
-    if (i) abrir(i); else buscar([nome]).then(function () { abrir(info(nome)); }, function () { abrir(null); });
+    img.hidden = true; img.removeAttribute("src");
+    arteAntiga(nome).then(abrir);
   }
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest(".cardn");
@@ -194,5 +227,5 @@ window.Decklist = (function () {
   // abre/enriquece quando um <details> com lista é aberto
   document.addEventListener("toggle", function (e) { if (e.target.open) enriquecer(e.target); }, true);
 
-  return { manaHTML: manaHTML, parse: parse, fromArrays: fromArrays, texto: texto, html: html, enriquecer: enriquecer, similaridade: similaridade, buscar: buscar, esc: esc };
+  return { arteAntiga: arteAntiga, manaHTML: manaHTML, parse: parse, fromArrays: fromArrays, texto: texto, html: html, enriquecer: enriquecer, similaridade: similaridade, buscar: buscar, esc: esc };
 })();

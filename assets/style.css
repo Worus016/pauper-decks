@@ -619,3 +619,4 @@ body.deckpage .hero-grid,body.deckpage .legend{display:none}
 .pv-link{display:inline-block;margin-top:10px;font-size:13px;font-weight:700;color:var(--gold);text-decoration:none}
 .del.ver{border-color:var(--gold);color:var(--gold)}
 .arch-select{flex:1;min-width:0;min-height:38px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);padding:0 14px;font:inherit;font-size:14px}
+.pv-set{font-size:12px;color:var(--muted);margin-top:8px;font-family:"IBM Plex Mono",monospace}
