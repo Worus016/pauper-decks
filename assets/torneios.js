@@ -27,6 +27,8 @@
       var p = DL.parse(l.lista); if (p.main.length) REFS.push({ deck: d.nome, deckId: d.id, p: p });
     }
     (D.listas || []).forEach(addRef);
+    // listas de referência do mtgdecks (data/decklists.js)
+    Object.keys(window.DECKLISTS || {}).forEach(function (k) { var r = window.DECKLISTS[k]; var d = porNome[norm(k)]; if (d) REFS.push({ deck: d.nome, deckId: d.id, p: DL.fromArrays(r.main, r.side) }); });
     return PD.temPlanilha ? PD.enviar({ action: "refsListas" }).then(function (r) { (r.refs || []).forEach(addRef); }).catch(function () {}) : Promise.resolve();
   }
   // palavras que não ajudam a identificar o deck

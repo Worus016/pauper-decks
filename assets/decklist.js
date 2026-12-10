@@ -194,5 +194,5 @@ window.Decklist = (function () {
   // abre/enriquece quando um <details> com lista é aberto
   document.addEventListener("toggle", function (e) { if (e.target.open) enriquecer(e.target); }, true);
 
-  return { parse: parse, fromArrays: fromArrays, texto: texto, html: html, enriquecer: enriquecer, similaridade: similaridade, buscar: buscar, esc: esc };
+  return { manaHTML: manaHTML, parse: parse, fromArrays: fromArrays, texto: texto, html: html, enriquecer: enriquecer, similaridade: similaridade, buscar: buscar, esc: esc };
 })();

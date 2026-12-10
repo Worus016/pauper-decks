@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script>try{if(!JSON.parse(localStorage.getItem("pauper_sessao")||"null"))document.documentElement.classList.add("gate")}catch(e){}</script>
-<link rel="stylesheet" href="assets/style.css?v=202612091814">
+<link rel="stylesheet" href="assets/style.css?v=202612101936">
 </head>
 <body>
 <a class="skip" href="#explorar">Pular para os decks</a>
@@ -51,7 +51,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="homeMain">
   <section class="kpirow" id="kpiRow" aria-label="Resumo"></section>
 
   <section class="dash" aria-label="Gráficos">
@@ -83,6 +83,7 @@
         <input id="q" type="search" placeholder="Buscar deck ou arquétipo… (atalho: /)" aria-label="Buscar deck ou arquétipo" autocomplete="off">
         <button class="fbtn ghost" id="share" type="button" title="Copiar link com os filtros atuais" aria-label="Copiar link com os filtros atuais">🔗<span class="hide-sm"> Copiar link</span></button>
       </div>
+      <div class="frow" role="group" aria-label="Filtro por arquétipo"><span class="flabel">Arquét.</span><select id="arqSel" class="arch-select" aria-label="Filtrar por arquétipo"></select></div>
       <div class="frow" role="group" aria-label="Filtro por estilo"><span class="flabel">Estilo</span><div class="scroller" id="styleBtns"></div></div>
       <div class="frow" role="group" aria-label="Filtro por tier"><span class="flabel">Tier</span><div class="scroller" id="tierBtns"></div></div>
       <div class="frow last" role="group" aria-label="Filtro por cor"><span class="flabel">Cor</span><div class="scroller" id="colorBtns"></div>
@@ -118,6 +119,7 @@
     <strong>Como ler:</strong> <b>Listas</b> = listas salvas do deck; <b>Meta 30d</b> = % das listas dos últimos 30 dias; <b>% Vit.</b> = vitórias ÷ partidas registradas (com o nº de partidas). Tiers são a classificação do grupo. Toque em um deck para ver as listas.
   </footer>
 </main>
+<div class="wrap" id="deckView" hidden></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
 <div class="overlay" id="overlay" hidden>
@@ -126,11 +128,12 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/config.js?v=202612091814"></script>
-<script src="data/decks.js?v=202612091814"></script>
-<script src="assets/dados.js?v=202612091814"></script>
-<script src="assets/auth.js?v=202612091814"></script>
-<script src="assets/decklist.js?v=202612091814"></script>
-<script src="assets/app.js?v=202612091814"></script>
+<script src="assets/config.js?v=202612101936"></script>
+<script src="data/decks.js?v=202612101936"></script>
+<script src="data/decklists.js?v=202612101936"></script>
+<script src="assets/dados.js?v=202612101936"></script>
+<script src="assets/auth.js?v=202612101936"></script>
+<script src="assets/decklist.js?v=202612101936"></script>
+<script src="assets/app.js?v=202612101936"></script>
 </body>
 </html>

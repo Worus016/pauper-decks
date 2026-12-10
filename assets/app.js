@@ -97,7 +97,7 @@
   function buscarListas(d) {
     PD.enviar({ action: "listasDeck", id: d.id, nome: d.nome }).then(function (r) {
       CACHE_LISTAS[d.id] = r.listas || [];
-      if (state.deck === d.nome && !$("overlay").hidden) abrirDeck(d.id, true);
+      if (state.deck === d.nome && !$("deckView").hidden) abrirDeck(d.id, true);
     }).catch(function (err) { var el = $("listas"); if (el) el.innerHTML = '<li class="hint">Não consegui carregar as listas: ' + esc(err.message) + "</li>"; });
   }
   function partidasDe(d) { return D.partidas.filter(function (p) { return norm(p.deck) === norm(d.nome); }); }
@@ -140,7 +140,9 @@
       bar.innerHTML = '<b>Modo edição.</b> A planilha ainda não tem os decks. Importe a lista atual (' + TOTAL + ' decks) para começar a editar pelo site. <button class="fbtn" type="button" id="importBtn">Importar decks</button>';
     } else {
       var np = (D.pendentes || []).reduce(function (a, p) { return a + p.qtd; }, 0);
+      var dif = difListaRevisada();
       bar.innerHTML = '<b>Modo edição.</b> Toque em um deck para mudar tier, estilo, cores, arquétipo ou apelidos. <button class="fbtn" type="button" id="newDeckBtn">+ Novo deck</button>' +
+        (dif.total ? '<button class="fbtn pend" type="button" id="revBtn" title="' + esc(dif.resumo) + '">📋 Aplicar lista revisada (' + dif.total + " mudanças)</button>" : "") +
         '<button class="fbtn" type="button" id="syncBtn">↻ Buscar no mtgtop8</button>' +
         '<button class="fbtn" type="button" id="reprocBtn">⟲ Reprocessar 30 dias</button>' +
         (np ? '<button class="fbtn pend" type="button" id="pendBtn">⚠ ' + plural(np, "lista pendente", "listas pendentes") + "</button>" : "") +
@@ -221,7 +223,7 @@
   function renderButtons() {
     $("styleBtns").innerHTML = [{ key: "all", label: "Todos" }].concat(STYLES).map(function (s) { return '<button type="button" class="fbtn" data-estilo="' + s.key + '">' + s.label + "</button>"; }).join("");
     $("tierBtns").innerHTML = ["all"].concat(TIER_ORDER).map(function (t) { return '<button type="button" class="fbtn" data-tier="' + t + '">' + (t === "all" ? "Todos" : TIERS[t].label) + "</button>"; }).join("");
-    $("colorBtns").innerHTML = "WUBRGC".split("").map(function (c) { return '<button type="button" class="fbtn color" data-cor="' + c + '" aria-label="' + COLOR_NAME[c] + '" title="' + COLOR_NAME[c] + '">' + dotHTML(c) + "</button>"; }).join("");
+    $("colorBtns").innerHTML = "WUBRGCX".split("").map(function (c) { return '<button type="button" class="fbtn color" data-cor="' + c + '" aria-label="' + COLOR_NAME[c] + '" title="' + COLOR_NAME[c] + '">' + dotHTML(c) + "</button>"; }).join("");
   }
 
   function renderChangelog() {
@@ -274,8 +276,13 @@
     });
   }
 
+  function renderArqSel() {
+    var nomes = ARCH.map(function (a) { return a; }).sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
+    $("arqSel").innerHTML = '<option value="">Todos os arquétipos (' + ARCH.length + ")</option>" + nomes.map(function (a) { return '<option value="' + esc(a.nome) + '">' + esc(a.nome) + " (" + a.decks.length + ")</option>"; }).join("");
+  }
   function syncControls() {
     if ($("q").value !== state.q) $("q").value = state.q;
+    if ($("arqSel").value !== state.arq) $("arqSel").value = state.arq;
     document.querySelectorAll("#styleBtns button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.estilo === state.estilo)); });
     document.querySelectorAll("#tierBtns button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.tier === state.tier)); });
     document.querySelectorAll("#colorBtns button").forEach(function (b) { b.setAttribute("aria-pressed", String(state.cores.indexOf(b.dataset.cor) > -1)); });
@@ -283,13 +290,17 @@
     $("clear").hidden = !(state.q || state.estilo !== "all" || state.tier !== "all" || state.cores.length || state.arq);
   }
 
-  function renderAll() { renderHero(); renderMeta(); renderWin(); renderTiers(); renderChart(); renderChangelog(); renderAdminBar(); syncControls(); render(); }
+  function renderAll() { renderArqSel(); renderHero(); renderMeta(); renderWin(); renderTiers(); renderChart(); renderChangelog(); renderAdminBar(); syncControls(); render(); }
   function setState(patch) { for (var k in patch) state[k] = patch[k]; writeHash(); syncControls(); render(); }
   function scrollToGrid() { $("explorar").scrollIntoView({ behavior: "smooth", block: "start" }); }
 
   function recarregar() {
     CACHE_LISTAS = {};
-    return PD.carregar().then(function (data) { build(data); renderAll(); });
+    var naPagina = state.deck && !$("deckView").hidden;
+    return PD.carregar().then(function (data) {
+      build(data); renderAll();
+      if (naPagina) { var dd = deckPorNome(state.deck); if (dd) abrirDeck(dd.id, true); }
+    });
   }
 
   /* ---------- janela (modal) ---------- */
@@ -307,7 +318,6 @@
     if ($("overlay").hidden) return;
     $("overlay").hidden = true;
     document.body.style.overflow = "";
-    if (state.deck) { state.deck = ""; writeHash(); }
     if (lastFocus && lastFocus.isConnected) lastFocus.focus();
   }
 
@@ -332,7 +342,7 @@
     var podeApagar = (Auth.admin && Auth.admin()) || (u && String(l.usuario_id || "") === u.id) || PD.chaveDe(l.id);
     var meta = [esc(l.jogador), fmtDate(l.data)].join(" • ") + (/^mtgtop8~/.test(l.origem || "") ? ' • <span class="orig est" title="Classificação estimada: ' + l.origem.split("~")[1] + '% das cartas iguais à lista mais parecida">mtgtop8 · ' + l.origem.split("~")[1] + "%</span>" : l.origem === "mtgtop8" ? ' • <span class="orig">mtgtop8</span>' : "");
     return '<li class="lista"><div class="lhead"><div><b>' + esc(l.titulo || "Lista") + '</b><span class="meta">' + meta + '</span></div><div class="lact">' +
-      (l.lista ? '<button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
+      (l.lista ? '<button type="button" class="del ver" data-ver="' + esc(l.id) + '">Ver</button><button type="button" class="del" data-copy="' + esc(l.id) + '">Copiar</button>' : "") +
       (l.link ? '<a class="del" href="' + esc(l.link) + '" target="_blank" rel="noopener">Link ↗</a>' : "") +
       (podeApagar ? '<button type="button" class="del" data-dellista="' + esc(l.id) + '">Apagar</button>' : "") +
       "</div></div>" + (l.lista ? listaCorpo(l.lista) : "") +
@@ -346,40 +356,146 @@
     return "<details><summary>Ver lista (" + resumo + ")</summary>" + decklistHTML(p) + "</details>";
   }
 
+  /* ---------- página do deck ---------- */
+  var VISTA = null; // lista em exibição na página: { tipo: "ref" | "lista", id, p (parse), meta }
+  function refDe(d) { return (window.DECKLISTS || {})[d.nome] || null; }
+
+  function boardHTML(titulo, cards) {
+    var total = cards.reduce(function (a, c) { return a + c[0]; }, 0);
+    return '<section class="board"><h3>' + titulo + ' <span class="n">' + total + " cartas</span></h3><ul class=\"clist\">" + cards.map(function (c) {
+      return '<li><button type="button" class="crow" data-card="' + esc(c[1]) + '"><span class="cqty">' + c[0] + '×</span><span class="cname">' + esc(c[1]) + "</span></button></li>";
+    }).join("") + "</ul></section>";
+  }
+
+  function vistaHTML(d) {
+    if (!VISTA) {
+      return '<div class="dv-warn">Ainda não há lista para mostrar deste deck. Envie uma abaixo ou aguarde a busca do mtgtop8.</div>';
+    }
+    var m = VISTA.meta, fonte;
+    if (VISTA.tipo === "ref") fonte = 'Lista de referência do <a href="' + esc(m.url) + '" target="_blank" rel="noopener">mtgdecks</a> — ' + fmtDate(m.data) + (m.origem ? " • " + esc(m.origem) : "") + ".";
+    else fonte = "<b>" + esc(m.titulo || "Lista") + "</b> — " + esc(m.jogador) + " • " + fmtDate(m.data) + (m.link ? ' • <a href="' + esc(m.link) + '" target="_blank" rel="noopener">fonte ↗</a>' : "");
+    return '<p class="dv-source">' + fonte + "</p>" +
+      '<div class="dv-actions"><button type="button" class="copybtn" id="copyBtn">Copiar decklist em texto</button>' +
+      (VISTA.tipo !== "ref" && refDe(d) ? '<button type="button" class="fbtn ghost" id="verRef">Ver a lista de referência</button>' : "") + "</div>" +
+      '<div class="dv-layout"><div class="dv-cols">' + boardHTML("Mainboard", VISTA.p.main) + (VISTA.p.side.length ? boardHTML("Sideboard", VISTA.p.side) : "") + "</div>" +
+      '<aside class="preview" id="preview" aria-live="polite"><p class="pv-empty">Passe o mouse ou toque em uma carta para ver aqui a imagem, o custo de mana, o tipo e o texto dela (Scryfall).</p></aside></div>';
+  }
+
   function abrirDeck(id, atualizar) {
     var d = BY_ID[id];
     if (!d) return;
-    state.deck = d.nome; writeHash();
-    var arq = ARCH[d.arqIdx];
+    if (state.deck !== d.nome) { state.deck = d.nome; writeHash(); }
+    if (!atualizar) {
+      var r = refDe(d);
+      VISTA = r ? { tipo: "ref", p: Decklist.fromArrays(r.main, r.side), meta: r } : null;
+    }
     var listas = listasDe(d);
     if (listas === null) buscarListas(d);
     var carregando = listas === null;
     listas = listas || [];
+    if (!VISTA && listas.length) { var l0 = listas.find(function (l) { return l.lista; }); if (l0) VISTA = { tipo: "lista", id: l0.id, p: parseDeck(l0.lista), meta: l0 }; }
     var parts = partidasDe(d);
     var W = 0, L = 0, E = 0; parts.forEach(function (p) { if (p.resultado === "W") W++; else if (p.resultado === "L") L++; else E++; });
     var stats = parts.length
-      ? '<p class="mstat"><b>' + Math.round(W / parts.length * 100) + "%</b> de vitória em " + plural(parts.length, "partida registrada", "partidas registradas") + " (" + W + "-" + L + "-" + E + '). <a href="partidas.html">Ver matchups →</a></p>'
-      : '<p class="mstat">Nenhuma partida registrada com este deck ainda. <a href="partidas.html">Registrar →</a></p>';
-    var html =
-      '<div class="mtop" style="--stripe:' + arq.stripe + '"><button type="button" class="mclose" aria-label="Fechar">✕</button>' +
-      '<span class="num">' + esc(d.arq) + "</span><h2>" + esc(d.nome) + '</h2><div class="mbadges">' + badgeHTML(d.tier) + '<span class="pips">' + d.cores.map(dotHTML).join("") + '</span><span class="tag">' + esc(d.tag) + "</span></div></div>" +
-      '<div class="mbody">' +
-      (admin ? '<section class="msec"><h3>Classificação</h3>' + (D.decksNaPlanilha ? formDeckHTML(d) : '<p class="hint">Importe os decks para a planilha (botão na barra de edição) antes de editar.</p>') + "</section>" : "") +
-      '<section class="msec">' + stats + "</section>" +
-      '<section class="msec"><h3>Listas usadas <span class="n">' + (carregando ? d.nListas : listas.length) + '</span></h3><ul class="listas" id="listas">' + (carregando ? '<li class="hint">Carregando listas…</li>' : listas.length ? listas.slice(0, 6).map(listaHTML).join("") + (listas.length > 6 ? '<li><button type="button" class="fbtn ghost" id="maisListas">Ver todas as ' + listas.length + " listas</button></li>" : "") : '<li class="hint">Ninguém enviou lista deste deck ainda.</li>') + "</ul></section>" +
-      '<section class="msec"><details class="addl"' + (listas.length || carregando ? "" : " open") + '><summary><h3>+ Enviar uma lista</h3></summary>' +
+      ? '<b>' + Math.round(W / parts.length * 100) + "%</b> de vitória em " + plural(parts.length, "partida registrada", "partidas registradas") + " (" + W + "-" + L + "-" + E + ') • <a href="partidas.html">matchups →</a>'
+      : 'Nenhuma partida registrada com este deck • <a href="partidas.html">registrar →</a>';
+    var aviso = (window.DECK_AVISOS || {})[d.nome];
+    var html = '<button type="button" class="backbtn" id="backBtn">← Voltar aos decks</button>' +
+      '<div class="dv-head"><span class="num">' + esc(d.arq) + "</span><h2>" + esc(d.nome) + "</h2>" +
+      '<div class="dv-meta">' + badgeHTML(d.tier) + "<span><strong>Estilo:</strong> " + esc(d.tag) + '</span><span class="pips">' + d.cores.map(dotHTML).join("") + "</span>" +
+      "<span>" + (d.nListas ? plural(d.nListas, "lista salva", "listas salvas") : "sem listas salvas") + (d.n30 ? " • " + pct(d.meta) + " do meta em 30 dias" : "") + "</span></div>" +
+      '<p class="dv-stats">' + stats + "</p></div>" +
+      (aviso && VISTA && VISTA.tipo === "ref" ? '<div class="dv-warn" role="note">' + aviso + "</div>" : "") +
+      '<div id="vista">' + vistaHTML(d) + "</div>" +
+      '<section class="panel" style="margin-top:16px"><header><h2>Listas usadas <span>' + (carregando ? d.nListas : listas.length) + '</span></h2><p>Toque em "Ver" para abrir a lista acima, com a prévia das cartas</p></header>' +
+      '<ul class="listas" id="listas">' + (carregando ? '<li class="hint">Carregando listas…</li>' : listas.length ? listas.slice(0, 10).map(listaHTML).join("") + (listas.length > 10 ? '<li><button type="button" class="fbtn ghost" id="maisListas">Ver todas as ' + listas.length + " listas</button></li>" : "") : '<li class="hint">Ninguém salvou lista deste deck ainda.</li>') + "</ul>" +
+      '<details class="addl" style="margin-top:14px"><summary><h3>+ Enviar uma lista</h3></summary>' +
       '<form class="mform" id="listaForm">' +
       '<div class="field"><label for="lJog">Jogador</label><input id="lJog" required maxlength="40" value="' + esc((Auth.usuario() && Auth.usuario().nick) || PD.nick() || "") + '" placeholder="Quem jogou a lista"></div>' +
       '<div class="field"><label for="lTit">Título / evento</label><input id="lTit" maxlength="80" placeholder="Ex.: Liga 5-0, Challenge Top 8"></div>' +
       '<div class="field"><label for="lData">Data</label><input id="lData" type="date" value="' + hoje() + '"></div>' +
-      '<div class="field wide"><label for="lTxt">Lista — cole o arquivo do mtgtop8 ou do MTGO</label><textarea id="lTxt" rows="9" maxlength="12000" placeholder="// NAME : Grixis Affinity&#10;// CREATOR : SeuNick&#10;4 [MR] Thoughtcast&#10;4 [SOM] Galvanic Blast&#10;…&#10;SB:  4 [IA] Hydroblast"></textarea>' +
+      '<div class="field wide"><label for="lTxt">Lista — cole o arquivo do mtgtop8 ou do MTGO</label><textarea id="lTxt" rows="9" maxlength="12000" placeholder="// NAME : Grixis Affinity&#10;// CREATOR : SeuNick&#10;4 [MR] Thoughtcast&#10;…&#10;SB:  4 [IA] Hydroblast"></textarea>' +
       '<div class="lfile"><label class="fbtn ghost" for="lArq">📄 Abrir arquivo</label><input id="lArq" type="file" accept=".txt,.dek,.mwDeck,.dec,text/plain" hidden><span class="hint" id="lPrev"></span></div></div>' +
       '<div class="field wide"><label for="lLink">Link (opcional)</label><input id="lLink" type="url" maxlength="300" placeholder="https://moxfield.com/decks/…"></div>' +
       '<div class="actions"><button class="btn" type="submit">Enviar lista</button><span class="hint" id="lMsg" role="status"></span></div>' +
-      "</form></details></section></div>";
-    abrirModal(html, d.nome);
+      "</form></details></section>" +
+      (admin ? '<section class="panel" style="margin-top:16px"><header><h2>Classificação <span>modo edição</span></h2></header>' + (D.decksNaPlanilha ? formDeckHTML(d) : '<p class="hint">Importe os decks para a planilha (barra de edição) antes de editar.</p>') + "</section>" : "");
+    var y = scrollY;
+    $("deckView").innerHTML = html;
+    mostrarPagina(true);
+    if (!atualizar) scrollTo(0, 0); else scrollTo(0, y);
+    $("backBtn").addEventListener("click", function () { setState({ deck: "" }); mostrarPagina(false); });
+    ligarVista(d);
     ligarDeckForm(d);
     ligarListas(d);
+  }
+
+  function ligarVista(d) {
+    var box = $("vista");
+    var cb = $("copyBtn");
+    if (cb) cb.addEventListener("click", function () {
+      var txt = Decklist.texto(VISTA.p);
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast("Decklist copiada!"); }, function () { toast("Não consegui copiar"); });
+    });
+    var vr = $("verRef");
+    if (vr) vr.addEventListener("click", function () { var r = refDe(d); VISTA = { tipo: "ref", p: Decklist.fromArrays(r.main, r.side), meta: r }; box.innerHTML = vistaHTML(d); ligarVista(d); });
+    box.querySelectorAll(".crow").forEach(function (b) {
+      b.addEventListener("click", function () { mostrarCarta(b.dataset.card, b, true); });
+    });
+    if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
+      var t = null;
+      box.querySelectorAll(".crow").forEach(function (b) {
+        b.addEventListener("mouseenter", function () { clearTimeout(t); t = setTimeout(function () { mostrarCarta(b.dataset.card, b, false); }, 200); });
+        b.addEventListener("mouseleave", function () { clearTimeout(t); });
+      });
+    }
+  }
+
+  /* prévia da carta (Scryfall: imagem, custo, tipo, texto, P/T) */
+  var SF = {}, sfFila = [], sfOcupado = false, cartaAtual = null;
+  function scryfall(nome, cb) {
+    if (Object.prototype.hasOwnProperty.call(SF, nome)) { cb(SF[nome]); return; }
+    sfFila.push({ n: nome, cb: cb }); bombear();
+  }
+  function bombear() {
+    if (sfOcupado || !sfFila.length) return;
+    sfOcupado = true;
+    var j = sfFila.shift();
+    fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(j.n.split(" // ")[0]))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (c) { SF[j.n] = c && c.object === "card" ? c : null; j.cb(SF[j.n]); })
+      .catch(function () { SF[j.n] = null; j.cb(null); })
+      .then(function () { setTimeout(function () { sfOcupado = false; bombear(); }, 120); });
+  }
+  function mostrarCarta(nome, el, rolar) {
+    cartaAtual = nome;
+    document.querySelectorAll(".crow.sel").forEach(function (b) { b.classList.remove("sel"); });
+    if (el) el.classList.add("sel");
+    var pv = $("preview"); if (!pv) return;
+    pv.innerHTML = '<p class="pv-status">Buscando “' + esc(nome) + "” no Scryfall…</p>";
+    if (rolar && innerWidth < 900) pv.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    scryfall(nome, function (c) {
+      if (cartaAtual !== nome) return;
+      if (!c) { pv.innerHTML = '<h3 class="pv-name">' + esc(nome) + '</h3><p class="pv-status">Carta não encontrada no Scryfall (ou a rede falhou).</p>'; return; }
+      var f = c.card_faces || null, img = (c.image_uris && c.image_uris.normal) || (f && f[0].image_uris && f[0].image_uris.normal) || "";
+      var txt = c.oracle_text || (f ? f.map(function (x) { return x.oracle_text || ""; }).filter(Boolean).join("\n—\n") : "");
+      var custo = c.mana_cost || (f ? f[0].mana_cost : "");
+      pv.innerHTML = (img ? '<img class="pv-img" src="' + esc(img) + '" alt="Carta ' + esc(c.name) + '" loading="lazy">' : "") +
+        '<h3 class="pv-name">' + esc(c.name) + "</h3>" + (custo ? "<div>" + Decklist.manaHTML(custo) + "</div>" : "") +
+        (c.type_line ? '<div class="pv-type">' + esc(c.type_line) + "</div>" : "") + (txt ? '<div class="pv-text">' + esc(txt) + "</div>" : "") +
+        (c.power !== undefined && c.toughness !== undefined ? '<div class="pv-pt">' + esc(c.power) + "/" + esc(c.toughness) + "</div>" : "") +
+        (c.scryfall_uri ? '<a class="pv-link" href="' + esc(c.scryfall_uri) + '" target="_blank" rel="noopener">Ver no Scryfall ↗</a>' : "");
+    });
+  }
+
+  var scrollHome = 0;
+  function mostrarPagina(deck) {
+    var noDeck = !$("deckView").hidden;
+    if (deck && !noDeck) scrollHome = scrollY;
+    document.body.classList.toggle("deckpage", deck);
+    $("homeMain").hidden = deck;
+    $("deckView").hidden = !deck;
+    if (!deck && noDeck) { $("deckView").innerHTML = ""; scrollTo(0, scrollHome); }
   }
 
   function abrirNovoDeck() {
@@ -410,7 +526,7 @@
       if (!armar(del, "Toque de novo para excluir")) return;
       del.disabled = true;
       PD.enviar({ action: "deleteDeck", senha: PD.senha(), id: d.id }).then(function () {
-        toast("Deck excluído"); fecharModal(); return recarregar();
+        toast("Deck excluído"); fecharModal(); state.deck = ""; writeHash(); mostrarPagina(false); return recarregar();
       }).catch(function (err) { $("dMsg").textContent = err.message; del.disabled = false; });
     });
   }
@@ -418,6 +534,12 @@
   function ligarListas(d) {
     $("listas").addEventListener("click", function (e) {
       if (e.target.id === "maisListas") { $("listas").innerHTML = listasDe(d).map(listaHTML).join(""); return; }
+      var ver = e.target.closest("[data-ver]");
+      if (ver) {
+        var lv = (listasDe(d) || []).find(function (i) { return String(i.id) === ver.dataset.ver; });
+        if (lv) { VISTA = { tipo: "lista", id: lv.id, p: parseDeck(lv.lista), meta: lv }; $("vista").innerHTML = vistaHTML(d); ligarVista(d); $("vista").scrollIntoView({ behavior: "smooth", block: "start" }); }
+        return;
+      }
       var mv = e.target.closest("[data-mv]"), ok = e.target.closest("[data-ok]");
       if (mv || ok) {
         var lid = (mv || ok).dataset.mv || ok.dataset.ok;
@@ -426,7 +548,7 @@
         (mv || ok).disabled = true;
         PD.enviar({ action: "moverLista", senha: PD.senha(), id: lid, deckId: destino }).then(function (r) {
           toast(mv ? "Lista movida para " + r.deck : "Classificação confirmada");
-          return recarregar().then(function () { abrirDeck(d.id); });
+          return recarregar().then(function () { abrirDeck(d.id, true); });
         }).catch(function (err) { toast("Erro: " + err.message); (mv || ok).disabled = false; });
         return;
       }
@@ -440,7 +562,7 @@
         var id = x.dataset.dellista;
         PD.enviar({ action: "deleteLista", id: id, chave: PD.chaveDe(id) }).then(function () {
           PD.esquecer(id); toast("Lista apagada");
-          return recarregar().then(function () { abrirDeck(d.id); });
+          return recarregar().then(function () { abrirDeck(d.id, true); });
         }).catch(function (err) { toast("Erro: " + err.message); });
       }
     });
@@ -475,7 +597,7 @@
         if (r && r.id) PD.guardarChave(r.id, chave);
         PD.nick(lista.jogador);
         toast("Lista enviada!");
-        return recarregar().then(function () { abrirDeck(d.id); });
+        return recarregar().then(function () { abrirDeck(d.id, true); });
       }).catch(function (err) { if (err.message !== "cancelado") $("lMsg").textContent = err.message; btn.disabled = false; });
     });
   }
@@ -486,6 +608,28 @@
     PD.enviar({ action: "importDecks", senha: PD.senha(), decks: decks }).then(function (r) {
       toast(r.importados + " decks importados!"); return recarregar();
     }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; btn.textContent = "Importar decks"; });
+  }
+
+  /* ---------- lista revisada (data/decks.js) x planilha ---------- */
+  function difListaRevisada() {
+    var ren = (window.PAUPER && window.PAUPER.renomear) || {}, atual = {}, mud = 0, novos = 0, nomes = [];
+    ALL.forEach(function (d) { atual[norm(d.nome)] = d; });
+    PD.decksDoArquivo().forEach(function (f) {
+      var antigo = Object.keys(ren).filter(function (k) { return norm(ren[k]) === norm(f.deck); })[0];
+      var d = atual[norm(f.deck)] || (antigo && atual[norm(antigo)]);
+      if (!d) { novos++; nomes.push("+ " + f.deck); return; }
+      if (d.nome !== f.deck || d.tier !== String(f.tier).toUpperCase() || d.tag !== f.tag || d.arq !== f.arquetipo || d.cores.join("") !== sortColors(f.cores).join("")) { mud++; nomes.push(f.deck); }
+    });
+    return { total: D.decksNaPlanilha ? mud + novos : 0, resumo: mud + " alterados, " + novos + " novos: " + nomes.slice(0, 12).join(", ") + (nomes.length > 12 ? "…" : "") };
+  }
+  function aplicarRevisada(btn) {
+    if (!armar(btn, "Toque de novo para aplicar na planilha")) return;
+    btn.disabled = true; btn.textContent = "Aplicando…";
+    var decks = PD.decksDoArquivo().map(function (d) { return { arquetipo: d.arquetipo, deck: d.deck, cores: d.cores, tier: d.tier, tag: d.tag }; });
+    PD.enviar({ action: "atualizarDecks", decks: decks, renomear: (window.PAUPER && window.PAUPER.renomear) || {} }).then(function (r) {
+      toast(r.atualizados + " decks atualizados, " + r.novos + " novos" + (r.fora.length ? " • " + r.fora.length + " só na planilha" : ""));
+      return recarregar();
+    }).catch(function (err) { toast("Erro: " + err.message); btn.disabled = false; });
   }
 
   /* ---------- mtgtop8: sincronizar e pendentes ---------- */
@@ -567,6 +711,7 @@
       tip.style.top = (r.top + scrollY - tip.offsetHeight - 8) + "px";
     });
     document.querySelector(".dash").addEventListener("pointerleave", function () { tip.hidden = true; });
+    $("arqSel").addEventListener("change", function () { setState({ arq: this.value }); });
     $("styleBtns").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setState({ estilo: b.dataset.estilo }); });
     $("tierBtns").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setState({ tier: b.dataset.tier }); });
     $("colorBtns").addEventListener("click", function (e) {
@@ -598,6 +743,7 @@
     $("adminBar").addEventListener("click", function (e) {
       if (e.target.id === "importBtn") importar();
       if (e.target.id === "newDeckBtn") abrirNovoDeck();
+      if (e.target.id === "revBtn") aplicarRevisada(e.target);
       if (e.target.id === "syncBtn") sincronizar(e.target);
       if (e.target.id === "reprocBtn") { if (armar(e.target, "Toque de novo para reler tudo")) sincronizar(e.target, true); }
       if (e.target.id === "pendBtn") abrirPendentes();
@@ -607,7 +753,12 @@
       if (e.key === "Escape") fecharModal();
       if (e.key === "/" && $("overlay").hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("q").focus(); }
     });
-    window.addEventListener("hashchange", function () { readHash(); syncControls(); renderChart(); render(); });
+    window.addEventListener("hashchange", function () {
+      readHash(); syncControls(); renderChart(); render();
+      var dd = state.deck && deckPorNome(state.deck);
+      if (dd) { if ($("deckView").hidden || $("deckView").querySelector("h2").textContent !== dd.nome) abrirDeck(dd.id); }
+      else mostrarPagina(false);
+    });
   }
 
   /* ---------- início ---------- */

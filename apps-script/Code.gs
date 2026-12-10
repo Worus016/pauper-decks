@@ -231,6 +231,46 @@ var ACOES = {
     return { id: id };
   },
 
+  /**
+   * Aplica uma lista revisada (data/decks.js) na aba Decks:
+   * atualiza os decks pelo nome, renomeia (b.renomear = {antigo: novo}) e cria os novos.
+   * Decks que estão só na planilha ficam como estão (são informados em "fora").
+   */
+  atualizarDecks: function (b) {
+    admin_(b);
+    var sh = aba_('Decks'), vals = sh.getDataRange().getValues(), cab = vals[0];
+    var iD = cab.indexOf('deck'), porNome = {};
+    for (var r = 1; r < vals.length; r++) porNome[norm_(vals[r][iD])] = r + 1;
+    var ren = b.renomear || {}, res = { atualizados: 0, novos: 0, iguais: 0, fora: [] }, vistos = {}, agora = new Date();
+    var ordem = sh.getLastRow();
+    (b.decks || []).forEach(function (d, i) {
+      var o = deckLimpo_(d);
+      var antigo = Object.keys(ren).filter(function (k) { return norm_(ren[k]) === norm_(o.deck); })[0];
+      var r = porNome[norm_(o.deck)] || (antigo ? porNome[norm_(antigo)] : 0);
+      if (r) {
+        vistos[r] = 1;
+        var a = sh.getRange(r, 1, 1, ABAS.Decks.length).getValues()[0], mud = [];
+        if (a[2] !== o.deck) mud.push('renomeado de ' + a[2]);
+        if (String(a[4]) !== o.tier) mud.push((TIERS[a[4]] || a[4]) + ' → ' + TIERS[o.tier]);
+        if (a[1] !== o.arquetipo) mud.push('arquétipo ' + a[1] + ' → ' + o.arquetipo);
+        if (a[5] !== o.tag) mud.push('estilo ' + a[5] + ' → ' + o.tag);
+        if (a[3] !== o.cores) mud.push('cores ' + a[3] + ' → ' + o.cores);
+        if (!mud.length) { res.iguais++; return; }
+        sh.getRange(r, 2, 1, 5).setValues([[o.arquetipo, o.deck, o.cores, o.tier, o.tag]]);
+        sh.getRange(r, 8).setValue(agora);
+        log_(o.deck + ': ' + mud.join('; ') + '.');
+        res.atualizados++;
+      } else {
+        sh.appendRow([Utilities.getUuid().slice(0, 8), o.arquetipo, o.deck, o.cores, o.tier, o.tag, ++ordem, agora, '']);
+        log_('Novo deck: ' + o.deck + ' (' + o.arquetipo + ', ' + TIERS[o.tier] + ').');
+        res.novos++;
+      }
+    });
+    for (var k in porNome) if (!vistos[porNome[k]]) res.fora.push(String(vals[porNome[k] - 1][iD]));
+    if (res.atualizados || res.novos) marcaAtualizacao_();
+    return res;
+  },
+
   deleteDeck: function (b) {
     admin_(b);
     var sh = aba_('Decks');
@@ -740,6 +780,12 @@ function mapaClassificacao_() {
     var a = norm_(d.arquetipo); (porArq[a] = porArq[a] || []).push(d);
   });
   var refs = {};
+  // listas de referência do mtgdecks (data/decklists.js no GitHub)
+  var base = referenciasGithub_();
+  decks.forEach(function (d) {
+    var r = base[norm_(d.deck)];
+    if (r) { var v = {}; r.forEach(function (c) { v[c[1].toLowerCase()] = (v[c[1].toLowerCase()] || 0) + c[0]; }); (refs[String(d.id)] = refs[String(d.id)] || []).push(v); }
+  });
   ler_('Listas').forEach(function (l) {
     if (!l.lista) return;
     var id = String(l.deck_id);
@@ -892,6 +938,25 @@ function reclassificarPendentes_(mapa, ignorar) {
   if (mover.length) { var shL = aba_('Listas'); shL.getRange(shL.getLastRow() + 1, 1, mover.length, mover[0].length).setValues(mover); }
   apagar.forEach(function (row) { sh.deleteRow(row); });
   return mover.length;
+}
+
+/** Main de cada lista de referência (mtgdecks), por nome do deck. Cache de 6 h. */
+var GITHUB_REFS = 'https://raw.githubusercontent.com/Worus016/pauper-decks/main/data/decklists.js';
+function referenciasGithub_() {
+  var cache = CacheService.getScriptCache(), c = cache.get('refs_mtgdecks');
+  if (c) return JSON.parse(c);
+  var out = {};
+  try {
+    var r = UrlFetchApp.fetch(GITHUB_REFS, { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) {
+      var win = {};
+      new Function('window', r.getContentText())(win);
+      Object.keys(win.DECKLISTS || {}).forEach(function (k) { out[norm_(k)] = win.DECKLISTS[k].main; });
+      var txt = JSON.stringify(out);
+      if (txt.length < 95000) cache.put('refs_mtgdecks', txt, 21600);
+    }
+  } catch (e) { /* sem referências: segue só com as listas salvas */ }
+  return out;
 }
 
 /** Aba Decks vazia: copia a lista atual do site (data/decks.js no GitHub). */
