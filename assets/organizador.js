@@ -158,12 +158,12 @@
     var t = T, p = $("painel"), eu = t.eu;
     if (t.status === "inscricoes") {
       p.innerHTML = '<div class="chart">' + (eu
-        ? '<h3 class="mh">✓ Você está inscrito</h3><div class="mform" style="grid-template-columns:1fr"><div class="field"><label for="iDeck">Seu deck</label>' + deckSelect("iDeck", eu.deck) + '</div><div class="actions"><button class="btn sm" type="button" id="iSalvar">Salvar deck</button><button class="fbtn ghost danger" type="button" id="iSair">Sair do torneio</button></div></div>'
-        : '<h3 class="mh">Inscreva-se</h3><p class="hint">Escolha o deck que vai jogar. O deck só aparece para os outros jogadores depois do torneio.</p><div class="mform" style="grid-template-columns:1fr"><div class="field"><label for="iDeck">Deck</label>' + deckSelect("iDeck", "") + '</div><div class="actions"><button class="btn" type="button" id="iSalvar">Inscrever-me</button></div></div>') +
+        ? '<h3 class="mh">✓ Você está inscrito</h3><div class="mform" style="grid-template-columns:1fr"><div class="field"><label for="iDeck">Seu deck</label>' + deckSelect("iDeck", eu.deck) + '</div>' + '<div class="field"><label for="iLista">Lista (opcional — aparece na Liga e para os outros só depois do torneio)</label><textarea id="iLista" rows="7" maxlength="6000" placeholder="4 Spellstutter Sprite&#10;4 Counterspell&#10;…&#10;&#10;Sideboard&#10;3 Hydroblast">' + esc(eu.lista || "") + '</textarea></div>' + '<div class="actions"><button class="btn sm" type="button" id="iSalvar">Salvar deck</button><button class="fbtn ghost danger" type="button" id="iSair">Sair do torneio</button></div></div>'
+        : '<h3 class="mh">Inscreva-se</h3><p class="hint">Escolha o deck que vai jogar. O deck só aparece para os outros jogadores depois do torneio.</p><div class="mform" style="grid-template-columns:1fr"><div class="field"><label for="iDeck">Deck</label>' + deckSelect("iDeck", "") + '</div>' + '<div class="field"><label for="iLista">Lista (opcional — aparece na Liga e para os outros só depois do torneio)</label><textarea id="iLista" rows="7" maxlength="6000" placeholder="4 Spellstutter Sprite&#10;4 Counterspell&#10;…&#10;&#10;Sideboard&#10;3 Hydroblast">' + esc("") + '</textarea></div>' + '<div class="actions"><button class="btn" type="button" id="iSalvar">Inscrever-me</button></div></div>') +
         '<p class="hint" style="margin-top:12px">Aguardando o organizador iniciar a rodada 1.</p></div>';
       $("iSalvar").addEventListener("click", function () {
         var b = this; b.disabled = true;
-        PD.enviar({ action: "torInscrever", id: t.id, deck: $("iDeck").value }).then(function () { toast(eu ? "Deck atualizado" : "Inscrição feita!"); return abrirTorneio(t.id, true); })
+        PD.enviar({ action: "torInscrever", id: t.id, deck: $("iDeck").value, lista: $("iLista").value }).then(function () { toast(eu ? "Deck atualizado" : "Inscrição feita!"); return abrirTorneio(t.id, true); })
           .catch(function (e) { toast(e.message); b.disabled = false; });
       });
       var sair = $("iSair");

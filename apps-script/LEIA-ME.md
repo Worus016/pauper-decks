@@ -33,7 +33,8 @@ O site tem login com **nick e senha** (botão **Entrar**, no topo). As contas fi
 - **Partidas** – registro de partidas
 - **Historico** – registro automático das mudanças de tier, estilo etc.
 - **Usuarios** – contas do site (não edite a coluna *hash* nem *sal*)
-- **TorEventos / TorInscritos / TorMesas** – torneios organizados pelo site (inscrições, pareamentos e resultados)
+- **TorEventos / TorInscritos / TorMesas** – torneios organizados pelo site (inscrições, pareamentos e resultados; a coluna *lista* guarda a lista de cada inscrito)
+- **Ligas** – ligas da aba Liga (nome, nº de etapas e o torneio de cada etapa)
 
 ## Resultados (aba Resultados – mtgtop8)
 A aba **Resultados** lê o mtgtop8.com por meio deste script (o navegador não consegue acessá-lo direto).
